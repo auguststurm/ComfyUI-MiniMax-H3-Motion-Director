@@ -669,7 +669,7 @@ export function mountMaterialLibrary(editor, node = null) {
         }
         const meta = document.createElement("div"); meta.className = "mmx-ml-card-meta";
         const title = document.createElement("div"); title.className = "mmx-ml-card-title"; title.textContent = item.title || relativeName(item);
-        const sub = document.createElement("div"); sub.className = "mmx-ml-card-sub"; sub.textContent = `${item.category || "其他"} · ${mlT(item.type)}`;
+        const sub = document.createElement("div"); sub.className = "mmx-ml-card-sub"; sub.textContent = `${item.category || "Other"} · ${mlT(item.type)}`;
         meta.append(title, sub); card.appendChild(meta);
         card.title = mlT("leftRightHint");
         card.addEventListener("click", () => {
@@ -780,7 +780,7 @@ export function mountMaterialLibrary(editor, node = null) {
         const catLabel = document.createElement("label"); catLabel.textContent = mlT("category");
         const cat = document.createElement("select");
         for (const value of categoriesForType(type)) { const o = document.createElement("option"); o.value = value; o.textContent = value; cat.appendChild(o); }
-        cat.value = item?.category || state.activeCategory || "其他";
+        cat.value = item?.category || state.activeCategory || "Other";
         editorCard.append(title, titleLabel, titleInput, catLabel, cat);
         let content = null;
         if (type === "prompt") {
@@ -813,7 +813,7 @@ export function mountMaterialLibrary(editor, node = null) {
                     setStatus(mlT("uploading", { name: file.name }));
                     await uploadMediaMaterial(file, {
                         type: kind,
-                        category: state.activeCategory || "其他",
+                        category: state.activeCategory || "Other",
                         title: file.name.replace(/\.[^.]+$/, ""),
                         onProgress: (fraction) => setStatus(`${mlT("uploading", { name: file.name })} ${Math.round(fraction * 100)}%`),
                     });

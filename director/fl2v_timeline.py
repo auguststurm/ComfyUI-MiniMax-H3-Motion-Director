@@ -154,26 +154,28 @@ def _normalize_shots(raw_shots: list | None, *, frame_rate: float = 24.0) -> lis
 # MiniMax H3 locks first/last via MiniMaxH3ImageToVideo keyframe latents.
 # Prompt text reinforces continuity; avoid MiniMax H3 reference-slot tokens.
 FLF_PROMPT_PREFIX = (
-    "完全保持首尾帧。"
-    "视频第一帧必须与给定首帧画面一致，最后一帧必须与给定尾帧画面一致；"
-    "首尾帧是硬锁定关键帧，不是软参考，禁止改动首尾画面、主体外观与机位。"
+    "Keep first and last frames exactly."
+    "The video's first frame must match the given start image and the last frame must match the given end image; "
+    "first/last frames are hard-locked keyframes, not soft references: do not alter them, the subject's look, or the camera."
 )
 I2V_PROMPT_PREFIX = (
-    "完全保持首帧。"
-    "视频第一帧必须与给定首帧画面一致；首帧是硬锁定关键帧，不是软参考，禁止改动首帧画面与主体外观。"
+    "Keep the first frame exactly."
+    "The video's first frame must match the given start image; the first frame is a hard-locked keyframe, "
+    "not a soft reference: do not alter it or the subject's look."
 )
 L2V_PROMPT_PREFIX = (
-    "完全保持尾帧。"
-    "视频最后一帧必须与给定尾帧画面一致；尾帧是硬锁定关键帧，不是软参考，禁止改动尾帧画面与主体外观。"
+    "Keep the last frame exactly."
+    "The video's last frame must match the given end image; the last frame is a hard-locked keyframe, "
+    "not a soft reference: do not alter it or the subject's look."
 )
 FLF_PROMPT_SUFFIX = (
-    "完全保持首尾帧：开头锁定首帧，结尾锁定尾帧。"
+    "Keep first and last frames: the opening locks to the start image, the ending locks to the end image."
 )
 I2V_PROMPT_SUFFIX = (
-    "完全保持首帧：开头锁定首帧。"
+    "Keep the first frame: the opening locks to the start image."
 )
 L2V_PROMPT_SUFFIX = (
-    "完全保持尾帧：结尾锁定尾帧。"
+    "Keep the last frame: the ending locks to the end image."
 )
 
 # Legacy wraps from earlier builds — strip so re-runs do not stack.
@@ -481,7 +483,7 @@ def _expand_shots(keyframes: list[dict]) -> list[dict[str, Any]]:
     """Only isStartFrame clips produce sampling shots.
 
     Pairing rule:
-    - Start+End on the same clip → 首尾同图 (image0=image1=self)
+    - Start+End on the same clip -> self-paired keyframes (image0=image1=self)
     - Else walk forward until the next Start (exclusive); first End-only is image1
     - Start with no End → i2v; Start+End → fl2v (sample spans both when End-only)
     """
@@ -507,7 +509,7 @@ def _expand_shots(keyframes: list[dict]) -> list[dict[str, Any]]:
                     }
                 )
             else:
-                # Self-paired 首尾同图: sample this clip alone.
+                # Self-paired start/end (same image): sample this clip alone.
                 shots.append(
                     {
                         "source_index": i,
@@ -589,12 +591,12 @@ def build_fl2v_director_plan(
     if not shots:
         if not keyframes:
             raise ValueError(
-                "fl2v: 请至少添加一组并上传首帧和/或尾帧图片。"
+                "fl2v: add at least one shot with a start and/or end image."
             )
         shots = _expand_shots(keyframes)
         if not shots:
             raise ValueError(
-                "fl2v: 没有可用的组。请添加一组并上传首帧和/或尾帧。"
+                "fl2v: no usable shots. Add one with a start and/or end image."
             )
 
     # runSelection uses shot indices when shots[] is present; else keyframe indices.
@@ -609,8 +611,8 @@ def build_fl2v_director_plan(
         }
         if not selected_plan_indices:
             raise ValueError(
-                "MiniMax H3 Motion Director: 「选择运行」已开启，但未勾选任何首尾帧组。"
-                "请勾选至少一组再执行。"
+                "MiniMax H3 Motion Director: Select-to-run is on but no first/last-frame shot is checked."
+                "Check at least one shot before queueing."
             )
 
     output_block = timeline.get("output") or {}
@@ -661,7 +663,7 @@ def build_fl2v_director_plan(
         start_kf = shot.get("start")
         end_kf = shot.get("end")
         if start_kf is None and end_kf is None:
-            raise ValueError("fl2v: 某一组既无首帧也无尾帧，请至少上传其中一张。")
+            raise ValueError("fl2v: a shot has neither a start nor an end image; upload at least one of them.")
         start_f = int(shot.get("timeline_start") or 0)
         fc = max(MIN_FL2V_FRAMES, int(shot["frameCount"]))
         user_prompt = (shot.get("prompt") or "").strip() or fallback_prompt
@@ -738,7 +740,7 @@ def build_fl2v_director_plan(
 
     if not segments:
         raise ValueError(
-            "fl2v: 没有可运行的组。请添加一组并上传首帧和/或尾帧。"
+            "fl2v: no runnable shots. Add one with a start and/or end image."
         )
 
     source_video = torch.full((len(segments), 16, 16, 3), 0.5, dtype=torch.float32)

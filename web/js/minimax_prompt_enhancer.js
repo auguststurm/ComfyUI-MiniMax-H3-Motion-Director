@@ -21,14 +21,14 @@ const DEFAULT_ZHIPU_MODEL = "glm-4.6v-flash";
 const DEFAULT_OPENAI_COMPAT_URL = "http://127.0.0.1:8080/v1";
 const DEFAULT_API_FORMAT = "Ollama";
 const API_OLLAMA = "Ollama";
-const API_ZHIPU = "智谱 GLM";
+const API_ZHIPU = "Zhipu GLM";
 const API_OPENAI_COMPAT = "OpenAI Compatible";
-const OPENAI_COMPAT_STANDARD = "标准";
+const OPENAI_COMPAT_STANDARD = "Standard";
 const OPENAI_COMPAT_LLAMA_SWAP = "llama-swap";
-const DEFAULT_OUTPUT_LANGUAGE = "中文";
-const OUTPUT_LANGUAGE_ZH = "中文";
-const CHARACTER_DETAIL_NORMAL = "一般";
-const CHARACTER_DETAIL_DETAILED = "详尽";
+const DEFAULT_OUTPUT_LANGUAGE = "English";
+const OUTPUT_LANGUAGE_ZH = "zh"; // legacy stored value kept for saved-widget compat
+const CHARACTER_DETAIL_NORMAL = "normal";
+const CHARACTER_DETAIL_DETAILED = "detailed";
 const LEGACY_OPENAI_FORMAT = "OpenAI / vLLM";
 
 const STATUS_COLORS = {
@@ -142,8 +142,8 @@ function coerceFeatureEnhanceValue(value) {
     if (value === false || value === 0 || value == null || value === "") return false;
     const v = String(value).trim().toLowerCase();
     if (v === "true" || v === "yes" || v === "on") return true;
-    // 旧下拉迁移到 BOOLEAN 时可能残留「一般」「详尽」字符串，仅「详尽」视为开启
-    if (v.includes("详尽") || v === "detailed" || v === "verbose" || v === "full") return true;
+    // Legacy dropdown strings may persist from before the BOOLEAN migration; only "detailed" counts as on.
+    if (v === "detailed" || v === "verbose" || v === "full" || v.includes("详尽")) return true; // legacy zh value
     return false;
 }
 
@@ -160,20 +160,20 @@ function resolveCharacterFeatureEnhance(pe, { preferWidget = false } = {}) {
 }
 
 function formatEnhanceSuccessStatus(taskKey, result) {
-    let msg = `扩写成功 (${taskKey})，${result.text?.length ?? 0} 字符`;
+    let msg = `Enhanced (${taskKey}), ${result.text?.length ?? 0} chars`;
     if (result.detailedMode) {
         const han = result.hanCount ?? 0;
         const target = result.detailTargetHan ?? 300;
-        msg += `，${han} 汉字（角色特征增强目标≥${target}）`;
+        msg += `, ${han} han chars (character-detail target >= ${target})`;
         if (han < target) {
-            msg += "；仍偏短请换更强 Vision 模型或确认参考图已上传";
+            msg += "; still short: use a stronger Vision model or check the reference images";
         }
     }
     return msg;
 }
 
 function resolveCharacterDetailLevel(pe, opts) {
-    return resolveCharacterFeatureEnhance(pe, opts) ? CHARACTER_DETAIL_DETAILED : "一般";
+    return resolveCharacterFeatureEnhance(pe, opts) ? CHARACTER_DETAIL_DETAILED : CHARACTER_DETAIL_NORMAL;
 }
 
 export function mountPromptEnhancerPanel(editor, parentEl) {
@@ -188,7 +188,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         pe.statusEl.style.lineHeight = "1.35";
     };
 
-    pe.setEnhanceLoading = (loading, activeBtn = null, label = "扩写中…") => {
+    pe.setEnhanceLoading = (loading, activeBtn = null, label = "Enhancing\u2026") => {
         pe._busy = loading;
         pe.enhanceCurrentBtn.disabled = loading;
         pe.enhanceAllBtn.disabled = loading;
@@ -200,8 +200,8 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
             activeBtn.style.cursor = "wait";
             activeBtn.classList.add("minimax-pe-loading");
         } else {
-            pe.enhanceCurrentBtn.textContent = "扩写当前提示词";
-            pe.enhanceAllBtn.textContent = "扩写全部提示词";
+            pe.enhanceCurrentBtn.textContent = "Enhance current prompt";
+            pe.enhanceAllBtn.textContent = "Enhance all prompts";
             pe.enhanceCurrentBtn.style.background = "#3b82f6";
             pe.enhanceAllBtn.style.background = "#6366f1";
             pe.enhanceCurrentBtn.style.cursor = "pointer";
@@ -216,7 +216,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         background: "#1a1d24", border: "1px solid #2a3140", borderRadius: "4px",
         padding: "6px 8px", cursor: "pointer", userSelect: "none", marginTop: "6px",
     });
-    header.appendChild(el({ fontWeight: "600", fontSize: "10px", color: "#9aa3b5", textTransform: "uppercase" }, "LLM 提示词增强 Prompt Enhancer"));
+    header.appendChild(el({ fontWeight: "600", fontSize: "10px", color: "#9aa3b5", textTransform: "uppercase" }, "LLM Prompt Enhancer"));
     pe.arrow = el({ fontSize: "10px", color: "#9aa3b5" }, "\u25B6");
     header.appendChild(pe.arrow);
 
@@ -226,7 +226,8 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         flexDirection: "column", gap: "6px", marginTop: "-5px",
     });
     pe.body.appendChild(el({ fontSize: "9px", color: "#7d8698", lineHeight: "1.4" },
-        "按 MiniMax H3 官方 task 模板扩写短提示词。「当前」仅扩写选中片段/全局；「全部」在分段模式下依次扩写各片段。"));
+        "Expands short prompts using the official MiniMax H3 task templates. "
+        + "Current enhances only the selected segment/global; All walks every segment in segmented mode."));
 
     const fmtRow = el({});
     fmtRow.className = "minimax-pe-api-row";
@@ -235,7 +236,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.apiSelect.className = "minimax-pe-select";
     for (const [val, label] of [
         [API_OLLAMA, "Ollama (/api/chat)"],
-        [API_ZHIPU, "智谱 GLM (/paas/v4/chat)"],
+        [API_ZHIPU, "Zhipu GLM (/paas/v4/chat)"],
         [API_OPENAI_COMPAT, "OpenAI Compatible (/v1/chat/completions)"],
     ]) {
         const o = document.createElement("option");
@@ -265,7 +266,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     };
     fmtRow.appendChild(pe.apiSelect);
     fmtRow.appendChild(pe.urlInput);
-    pe.refreshBtn = el({}, "刷新模型", "button");
+    pe.refreshBtn = el({}, "Refresh models", "button");
     pe.refreshBtn.className = "minimax-pe-btn-sm";
     pe.refreshBtn.onclick = () => pe.fetchModels();
     fmtRow.appendChild(pe.refreshBtn);
@@ -274,19 +275,19 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.body.appendChild(fmtRow);
 
     const compatRow = el({ display: "none", gap: "6px", alignItems: "center" });
-    compatRow.appendChild(el({}, "OpenAI 特性:", "span")).className = "minimax-pe-label";
+    compatRow.appendChild(el({}, "OpenAI flavor:", "span")).className = "minimax-pe-label";
     pe.compatSelect = document.createElement("select");
     pe.compatSelect.className = "minimax-pe-select";
     Object.assign(pe.compatSelect.style, { flex: "1" });
     for (const [val, label] of [
-        [OPENAI_COMPAT_STANDARD, "标准"],
+        [OPENAI_COMPAT_STANDARD, "Standard"],
         [OPENAI_COMPAT_LLAMA_SWAP, "llama-swap"],
     ]) {
         const o = document.createElement("option");
         o.value = val; o.textContent = label;
         pe.compatSelect.appendChild(o);
     }
-    pe.compatSelect.title = "仅 OpenAI Compatible 生效。选择 llama-swap 后启用 /api/models/unload/{model_id} 卸载接口。";
+    pe.compatSelect.title = "Applies to OpenAI Compatible only. llama-swap enables the /api/models/unload/{model_id} unload endpoint.";
     pe.compatSelect.onchange = () => {
         pe.updateApiFormatUI();
         pe.syncToWidgets();
@@ -300,7 +301,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     keyRow.appendChild(el({}, "API Key:", "span")).className = "minimax-pe-label";
     pe.apiKeyInput = document.createElement("input");
     pe.apiKeyInput.type = "password";
-    pe.apiKeyInput.placeholder = "智谱 API Key";
+    pe.apiKeyInput.placeholder = "Zhipu API Key";
     pe.apiKeyInput.autocomplete = "off";
     pe.apiKeyInput.className = "minimax-pe-input";
     Object.assign(pe.apiKeyInput.style, { flex: "1" });
@@ -311,7 +312,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.body.appendChild(keyRow);
 
     const modelRow = el({ display: "flex", gap: "6px", alignItems: "center" });
-    modelRow.appendChild(el({}, "模型:", "span")).className = "minimax-pe-label";
+    modelRow.appendChild(el({}, "Model:", "span")).className = "minimax-pe-label";
     pe.modelInput = document.createElement("input");
     pe.modelInput.type = "text";
     pe.modelInput.placeholder = DEFAULT_LLM_MODEL;
@@ -327,21 +328,20 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.body.appendChild(modelRow);
 
     const langRow = el({ display: "flex", gap: "6px", alignItems: "center" });
-    langRow.appendChild(el({}, "扩写语言:", "span")).className = "minimax-pe-label";
+    langRow.appendChild(el({}, "Output language:", "span")).className = "minimax-pe-label";
     pe.langSelect = document.createElement("select");
     pe.langSelect.className = "minimax-pe-select";
     Object.assign(pe.langSelect.style, { flex: "1" });
     for (const [val, label] of [
-        [OUTPUT_LANGUAGE_ZH, "中文（简体中文）"],
-        ["English", "English（官方推荐）"],
+        ["zh", "Chinese (Simplified)"],
+        ["English", "English (recommended)"],
     ]) {
         const o = document.createElement("option");
         o.value = val; o.textContent = label;
         pe.langSelect.appendChild(o);
     }
     pe.langSelect.title =
-        "LLM 扩写输出语言。MiniMax H3 官方示例与 T5 系统提示词为英文；"
-        + "选中文时扩写结果为简体中文。";
+        "Output language for the LLM. Official MiniMax H3 examples and the T5 system prompt are English.";
     pe.langSelect.onchange = () => {
         pe._lastOutputLanguage = pe.langSelect.value || DEFAULT_OUTPUT_LANGUAGE;
         pe.syncToWidgets();
@@ -351,9 +351,9 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.body.appendChild(langRow);
 
     const AUTO_ENHANCE_TIP =
-        "Queue 时在服务端自动用 LLM 扩写每段正向提示词（MiniMax H3 官方 task 模板；"
-        + "可附带源视频帧与参考图）。扩写失败则使用原文，不中断生成。"
-        + "多段任务会每段各调用一次 LLM，耗时会增加。";
+        "On queue, the server auto-enhances every positive prompt with the LLM (official MiniMax H3 templates; "
+        + "may attach source frames and reference images). On failure the original text is kept and generation continues. "
+        + "Multi-segment tasks call the LLM once per segment and take longer.";
 
     const optionsRow = el({});
     optionsRow.className = "minimax-pe-options-row";
@@ -363,11 +363,11 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.detailCheck.type = "checkbox";
     pe.detailCheck.checked = false;
     pe.detailCheck.title =
-        "rv2v/r2v/r2i 等含参考图任务：未勾选时按 MiniMax H3 官方模板扩写；"
-        + "勾选后启用角色特征增强（≥300汉字详尽外观描述）。";
+        "Reference-image tasks (rv2v/r2v/r2i): unchecked enhances with the official MiniMax H3 template; "
+        + "checked enables character-detail enhancement (>=300-han detailed appearance description).";
     pe.detailCheck.onchange = () => pe.syncToWidgets();
     detailItem.appendChild(pe.detailCheck);
-    const detailLabel = el({ cursor: "help" }, "角色特征增强", "span");
+    const detailLabel = el({ cursor: "help" }, "Character detail", "span");
     detailLabel.title = pe.detailCheck.title;
     detailItem.appendChild(detailLabel);
     optionsRow.appendChild(detailItem);
@@ -381,7 +381,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.autoCheck.title = AUTO_ENHANCE_TIP;
     pe.autoCheck.onchange = () => pe.syncToWidgets();
     autoItem.appendChild(pe.autoCheck);
-    const autoLabel = el({ cursor: "help" }, "自动扩写", "span");
+    const autoLabel = el({ cursor: "help" }, "Auto-enhance on queue", "span");
     autoLabel.title = AUTO_ENHANCE_TIP;
     autoItem.appendChild(autoLabel);
     optionsRow.appendChild(autoItem);
@@ -392,7 +392,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.unloadCheck.type = "checkbox";
     pe.unloadCheck.onchange = () => pe.syncToWidgets();
     pe.unloadWrap.appendChild(pe.unloadCheck);
-    pe.unloadCheckLabel = el({}, "用后卸载 Ollama", "span");
+    pe.unloadCheckLabel = el({}, "Unload Ollama after run", "span");
     pe.unloadWrap.appendChild(pe.unloadCheckLabel);
     optionsRow.appendChild(pe.unloadWrap);
     pe.body.appendChild(optionsRow);
@@ -402,18 +402,18 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.enhanceCurrentBtn = el({
         flex: "1", background: "#3b82f6", color: "#fff", border: "none", borderRadius: "4px",
         padding: "6px", fontWeight: "600", fontSize: "10px", cursor: "pointer",
-    }, "扩写当前提示词", "button");
+    }, "Enhance current prompt", "button");
     pe.enhanceCurrentBtn.onclick = () => pe.enhancePrompt("current");
     enhanceRow.appendChild(pe.enhanceCurrentBtn);
     pe.enhanceAllBtn = el({
         flex: "1", background: "#6366f1", color: "#fff", border: "none", borderRadius: "4px",
         padding: "6px", fontWeight: "600", fontSize: "10px", cursor: "pointer",
-    }, "扩写全部提示词", "button");
+    }, "Enhance all prompts", "button");
     pe.enhanceAllBtn.onclick = () => pe.enhancePrompt("all");
     enhanceRow.appendChild(pe.enhanceAllBtn);
     btnRow.appendChild(enhanceRow);
     const utilRow = el({ display: "flex", gap: "6px" });
-    pe.unloadBtn = el({ background: "#252a34", color: "#e8ecf4", border: "1px solid #2a3140", borderRadius: "4px", padding: "6px 10px", fontSize: "10px", cursor: "pointer" }, "卸载 Ollama", "button");
+    pe.unloadBtn = el({ background: "#252a34", color: "#e8ecf4", border: "1px solid #2a3140", borderRadius: "4px", padding: "6px 10px", fontSize: "10px", cursor: "pointer" }, "Unload Ollama", "button");
     pe.unloadBtn.onclick = () => pe.unloadOllama();
     utilRow.appendChild(pe.unloadBtn);
     pe.unloadBtnRow = utilRow;
@@ -457,13 +457,13 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         if (pe.compatRow) pe.compatRow.style.display = isOpenAi ? "flex" : "none";
         if (pe.keyRow) pe.keyRow.style.display = showKey ? "flex" : "none";
         if (pe.apiKeyInput) {
-            pe.apiKeyInput.placeholder = fmt === API_ZHIPU ? "智谱 API Key" : "OpenAI / llama-swap API Key（可选）";
+            pe.apiKeyInput.placeholder = fmt === API_ZHIPU ? "Zhipu API Key" : "OpenAI / llama-swap API Key (optional)";
         }
         if (pe.unloadWrap) pe.unloadWrap.style.display = supportsUnload ? "flex" : "none";
         if (pe.unloadBtnRow) pe.unloadBtnRow.style.display = supportsUnload ? "flex" : "none";
-        const unloadText = fmt === API_OLLAMA ? "用后卸载 Ollama" : "用后卸载模型 (llama-swap)";
+        const unloadText = fmt === API_OLLAMA ? "Unload Ollama after run" : "Unload model after run (llama-swap)";
         if (pe.unloadCheckLabel) pe.unloadCheckLabel.textContent = unloadText;
-        if (pe.unloadBtn) pe.unloadBtn.textContent = fmt === API_OLLAMA ? "卸载 Ollama" : "卸载模型 (llama-swap)";
+        if (pe.unloadBtn) pe.unloadBtn.textContent = fmt === API_OLLAMA ? "Unload Ollama" : "Unload model (llama-swap)";
         pe.urlInput.placeholder = defaultsForApiFormat(fmt).url;
         pe.modelInput.placeholder = defaultsForApiFormat(fmt).model;
     };
@@ -519,7 +519,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
             pe.urlInput.value = llmUrl;
             pe.apiSelect.value = inferApiFormat(llmUrl, pe.apiSelect.value);
             pe.updateApiFormatUI();
-            if (!silent) pe.setStatus("正在获取模型列表…", "loading");
+            if (!silent) pe.setStatus("Fetching model list\u2026", "loading");
             const resp = await api.fetchApi("/minimax/motion-director/enhance_models", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -531,7 +531,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
             });
             const data = await resp.json();
             if (!resp.ok) {
-                if (!silent) pe.setStatus(data.error || "获取模型失败", "error");
+                if (!silent) pe.setStatus(data.error || "Failed to list models", "error");
                 return;
             }
             pe.modelList.innerHTML = "";
@@ -542,9 +542,9 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
             }
             if (!pe.modelInput.value.trim()) pe.modelInput.value = defaultsForApiFormat(pe.apiSelect.value).model;
             pe.syncToWidgets();
-            if (!silent) pe.setStatus(`${(data.models || []).length} 个模型（可手动输入名称）`, "success");
+            if (!silent) pe.setStatus(`${(data.models || []).length} models (type a name manually if needed)`, "success");
         } catch (e) {
-            if (!silent) pe.setStatus(`连接失败: ${e.message}`, "error");
+            if (!silent) pe.setStatus(`Connection failed: ${e.message}`, "error");
         }
     };
 
@@ -726,7 +726,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         return {
             ok: resp.ok && !!data.response,
             text: data.response || "",
-            error: data.error || (resp.ok ? "扩写返回为空" : `HTTP ${resp.status}`),
+            error: data.error || (resp.ok ? "Enhancer returned an empty response" : `HTTP ${resp.status}`),
             hanCount: data.han_count,
             detailedMode: !!data.detailed_mode,
             detailTargetHan: data.detail_target_han,
@@ -739,7 +739,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         const prompt = pe.getPromptTextForBlock(segmentIndex);
         if (!prompt) return { ok: false, skipped: true, reason: "empty" };
         pe.setEnhanceLoading(true, activeBtn, label);
-        pe.setStatus(`正在扩写: ${label}…`, "loading");
+        pe.setStatus(`Enhancing: ${label}\u2026`, "loading");
         const result = await pe.callEnhanceApi(prompt, taskKey, block, cfg);
         if (result.ok) {
             const text = taskKey === "fl2v" ? stripFl2vPromptBody(result.text) : result.text;
@@ -752,9 +752,9 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
     pe.enhancePrompt = async (scope = "current") => {
         if (pe._busy) return;
         const cfg = pe.getLlmConfig();
-        if (!cfg.model) { pe.setStatus("请输入模型名称", "error"); return; }
+        if (!cfg.model) { pe.setStatus("Enter a model name", "error"); return; }
         if ((cfg.apiFormat === API_ZHIPU) && !cfg.apiKey) {
-            pe.setStatus("请填写 API Key（或设置环境变量）", "error");
+            pe.setStatus("Enter the API Key (or set the environment variable)", "error");
             return;
         }
 
@@ -762,15 +762,15 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
 
         if (scope === "current") {
             const prompt = pe.getActivePromptText();
-            if (!prompt) { pe.setStatus("请先输入提示词", "error"); return; }
-            pe.setEnhanceLoading(true, activeBtn, "准备中…");
+            if (!prompt) { pe.setStatus("Enter a prompt first", "error"); return; }
+            pe.setEnhanceLoading(true, activeBtn, "Preparing\u2026");
             try {
                 const { block, taskKey } = pe.getPromptBlock();
-                pe.setEnhanceLoading(true, activeBtn, "收集素材…");
+                pe.setEnhanceLoading(true, activeBtn, "Collecting inputs\u2026");
                 const result = await pe.callEnhanceApi(prompt, taskKey, block, cfg);
                 const v = result.vision || {};
                 if (v.images?.length) {
-                    pe.visionBadge.textContent = `${v.sourceCount ? v.sourceCount + " 视频帧" : ""}${v.sourceCount && v.refCount ? " + " : ""}${v.refCount ? v.refCount + " 参考图" : ""}`;
+                    pe.visionBadge.textContent = `${v.sourceCount ? v.sourceCount + " video frames" : ""}${v.sourceCount && v.refCount ? " + " : ""}${v.refCount ? v.refCount + " refs" : ""}`;
                     pe.visionBadge.style.display = "inline";
                 } else {
                     pe.visionBadge.style.display = "none";
@@ -783,7 +783,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
                     pe.setStatus(result.error, "error");
                 }
             } catch (e) {
-                pe.setStatus(`请求失败: ${e.message}`, "error");
+                pe.setStatus(`Request failed: ${e.message}`, "error");
             } finally {
                 pe.setEnhanceLoading(false);
             }
@@ -793,17 +793,17 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         // scope === "all"
         if (editor.isGlobalMode?.()) {
             const prompt = pe.getActivePromptText();
-            if (!prompt) { pe.setStatus("请先输入全局提示词", "error"); return; }
+            if (!prompt) { pe.setStatus("Enter the global prompt first", "error"); return; }
             try {
-                const r = await pe.enhanceOneTarget(null, cfg, activeBtn, "全局提示词");
+                const r = await pe.enhanceOneTarget(null, cfg, activeBtn, "Global prompt");
                 if (r.ok) {
                     editor.commit?.(false, { syncTimeline: true });
                     pe.setStatus(formatEnhanceSuccessStatus(r.taskKey, r.result || {}), "success");
                 } else if (!r.skipped) {
-                    pe.setStatus(r.error || "扩写失败", "error");
+                    pe.setStatus(r.error || "Enhance failed", "error");
                 }
             } catch (e) {
-                pe.setStatus(`请求失败: ${e.message}`, "error");
+                pe.setStatus(`Request failed: ${e.message}`, "error");
             } finally {
                 pe.setEnhanceLoading(false);
             }
@@ -813,7 +813,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         const segments = editor.timeline.segments || [];
         const targets = segments.map((_, i) => i).filter((i) => pe.getPromptTextForBlock(i));
         if (!targets.length) {
-            pe.setStatus("没有可扩写的分段提示词（请先填写各片段或全局提示词）", "error");
+            pe.setStatus("No segment prompts to enhance (fill the segments or the global prompt first)", "error");
             return;
         }
 
@@ -822,26 +822,26 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         try {
             for (let n = 0; n < targets.length; n++) {
                 const idx = targets[n];
-                const label = `片段 ${idx + 1}/${segments.length}`;
+                const label = `Segment ${idx + 1}/${segments.length}`;
                 const r = await pe.enhanceOneTarget(idx, cfg, activeBtn, label);
                 if (r.ok) {
                     okCount += 1;
-                    pe.setStatus(`${label} 扩写成功 (${okCount}/${targets.length})`, "loading");
+                    pe.setStatus(`${label} enhanced (${okCount}/${targets.length})`, "loading");
                 } else if (!r.skipped) {
-                    lastError = r.error || "未知错误";
-                    pe.setStatus(`${label} 失败: ${lastError}`, "error");
+                    lastError = r.error || "unknown error";
+                    pe.setStatus(`${label} failed: ${lastError}`, "error");
                     break;
                 }
             }
             editor.commit?.(false, { syncTimeline: true });
             editor.updateSelectionUI?.();
             if (okCount === targets.length) {
-                pe.setStatus(`全部扩写完成：${okCount} 个分段`, "success");
+                pe.setStatus(`All done: ${okCount} segment(s) enhanced`, "success");
             } else if (okCount > 0 && lastError) {
-                pe.setStatus(`部分完成：${okCount}/${targets.length} 成功；失败: ${lastError}`, "error");
+                pe.setStatus(`Partial: ${okCount}/${targets.length} ok; failed: ${lastError}`, "error");
             }
         } catch (e) {
-            pe.setStatus(`请求失败: ${e.message}`, "error");
+            pe.setStatus(`Request failed: ${e.message}`, "error");
         } finally {
             pe.setEnhanceLoading(false);
         }
@@ -852,12 +852,12 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
         const apiFormat = pe.apiSelect.value;
         const openaiCompatMode = normalizeOpenAiCompatMode(pe.compatSelect?.value);
         const model = coerceLlmModel(pe.modelInput.value);
-        if (!model) { pe.setStatus("请输入模型名称", "error"); return; }
+        if (!model) { pe.setStatus("Enter a model name", "error"); return; }
         if (!pe.supportsUnload()) {
-            pe.setStatus("当前 API 格式不支持手动卸载模型", "error");
+            pe.setStatus("The current API format does not support manual unload", "error");
             return;
         }
-        pe.setStatus("正在卸载模型…", "loading");
+        pe.setStatus("Unloading model…", "loading");
         try {
             const resp = await api.fetchApi("/minimax/motion-director/unload_model", {
                 method: "POST",
@@ -872,12 +872,12 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
             });
             const data = await resp.json();
             if (resp.ok && data.status === "unloaded") {
-                pe.setStatus(`${data.provider || "LLM"} 模型已卸载`, "success");
+                pe.setStatus(`${data.provider || "LLM"} model unloaded`, "success");
             } else {
-                pe.setStatus(data.error || "卸载失败", "error");
+                pe.setStatus(data.error || "Unload failed", "error");
             }
         } catch (e) {
-            pe.setStatus(`卸载失败: ${e.message}`, "error");
+            pe.setStatus(`Unload failed: ${e.message}`, "error");
         }
     };
     pe.unloadOllama = pe.unloadModel;
@@ -890,7 +890,7 @@ export function mountPromptEnhancerPanel(editor, parentEl) {
             text = stripFl2vPromptBody(text);
         }
         pe.setActivePromptText(text);
-        pe.setStatus(`自动扩写已应用（${text.length} 字符）`, "success");
+        pe.setStatus(`Auto-enhance applied (${text.length} chars)`, "success");
     };
 
     pe._lastOutputLanguage = null;

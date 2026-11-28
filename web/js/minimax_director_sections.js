@@ -308,15 +308,14 @@ function syncLocalizedLabels(node, locale, samplingState, proxies) {
         ) || changed;
     }
 
-    // The Chinese launcher label in the existing i18n table is "打开 Director".
-    // Keep the node surface single-language without changing the shared modal title.
+    // Legacy zh launcher labels are still matched for saved workflows; the visible label is EN-only.
     for (const widget of node?.widgets || []) {
         const candidates = [widget?.label, widget?.value, widget?.name]
             .map((value) => String(value || ""));
         if (!candidates.some((value) => value === "打开 Director" || value === "Open Director" || value === "打开导演台")) {
             continue;
         }
-        const label = locale === "en" ? "Open Director" : "打开导演台";
+        const label = "Open Director";
         changed = setWidgetLabel(widget, label) || changed;
         if (typeof widget.value === "string" && widget.value !== label) {
             widget.value = label;

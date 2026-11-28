@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import torch
 
-from ..lib.prompt_enhance_templates import OUTPUT_LANGUAGE_EN, OUTPUT_LANGUAGE_ZH
+from ..lib.prompt_enhance_templates import OUTPUT_LANGUAGE_EN, OUTPUT_LANGUAGE_ZH  # legacy alias below
 from ..lib.prompt_enhancer import (
     DEFAULT_API_FORMAT,
     DEFAULT_OLLAMA_MODEL,
@@ -27,6 +27,10 @@ from ..lib.prompt_enhancer import (
     normalize_openai_compat_mode,
 )
 from .prompt_enhance_media import collect_segment_vision_b64
+
+# Saved workflows from before the localization store the literal "中文" as the
+# output-language value; treat any legacy zh spelling as "zh".
+_LEGACY_ZH_LANGUAGE_VALUES = frozenset({"中文", "简体中文", "chinese", "chinese (simplified)"})
 
 log = logging.getLogger("ComfyUI-MiniMax-H3-Motion-Director.director")
 
@@ -41,7 +45,7 @@ class PromptEnhanceSettings:
     api_key: str = ""
     unload_after: bool = False
     custom_template: str = ""
-    output_language: str = OUTPUT_LANGUAGE_ZH
+    output_language: str = OUTPUT_LANGUAGE_EN
     character_feature_enhance: bool = False
 
     @classmethod
@@ -56,10 +60,18 @@ class PromptEnhanceSettings:
         llm_model=DEFAULT_OLLAMA_MODEL,
         llm_unload_after=False,
         llm_custom_template="",
-        llm_output_language=OUTPUT_LANGUAGE_ZH,
+        llm_output_language=OUTPUT_LANGUAGE_EN,
         llm_character_feature_enhance=False,
     ) -> PromptEnhanceSettings:
         from ..lib.prompt_enhance_templates import normalize_character_feature_enhance
+
+        def _coerce_language(value) -> str:
+            text = str(value or "").strip()
+            if not text:
+                return OUTPUT_LANGUAGE_EN
+            if text.lower() in _LEGACY_ZH_LANGUAGE_VALUES:
+                return "zh"
+            return text
 
         fmt = str(llm_api_format or DEFAULT_API_FORMAT)
         feature_enhance = normalize_character_feature_enhance(llm_character_feature_enhance)
@@ -72,7 +84,7 @@ class PromptEnhanceSettings:
             api_key=str(llm_api_key or "").strip(),
             unload_after=bool(llm_unload_after),
             custom_template=str(llm_custom_template or ""),
-            output_language=str(llm_output_language or OUTPUT_LANGUAGE_ZH),
+            output_language=_coerce_language(llm_output_language),
             character_feature_enhance=feature_enhance,
         )
 

@@ -5,8 +5,15 @@
 # This derivative project is distributed under GPL-3.0.
 # See NOTICE and LICENSES/Apache-2.0-AIMixer.txt.
 
-"""Verbatim Bernini official prompt enhancement templates (bytedance/Bernini)."""
+"""Verbatim MiniMax H3 official prompt-enhancement templates.
 
+The two "A14B" system prompts below are the official Chinese-language releases
+shipped by the upstream project; the enhancer sends them verbatim when the user
+selects Chinese output, and ``localize_enhance_template`` rewrites the wording
+rules for English output. Do not translate them in place: they are model-facing
+canonical texts, and the zh regex replacements in
+``prompt_enhance_templates.localize_enhance_template`` match their exact wording.
+"""
 from __future__ import annotations
 
 JSON_MODE_TASKS = frozenset({"r2v", "r2i", "rv2v", "vrc2v"})
@@ -40,6 +47,9 @@ T2V_A14B_EN_SYS_PROMPT = """你是一位电影导演，旨在为用户输入的�
 4."Anime-style thick-painted style. A cat-eared Caucasian girl with beast ears holds a folder, showing slight displeasure. Features deep purple hair, red eyes, dark gray skirt and light gray top with white waist sash. A name tag labeled 'Ziyang' in bold Chinese characters hangs on her chest. Pale yellow indoor background with faint furniture outlines. A pink halo floats above her head. Features smooth linework in cel-shaded Japanese style, medium close-up from slightly elevated perspective.
 """
 
+# Official zh T2I note: text-to-image variant of the A14B film-language rules
+# (static scene only, no motion/camera-move clauses). Kept zh verbatim, like the
+# base prompt above; the zh-branch rewrite in prompt_enhance_templates targets it.
 _T2I_NOTE = (
  "本任务为 **文生图 (text-to-image)**，请按下列电影美学规则改写为静态图像 prompt。"
  "图像里没有时间序列，**不要描述运动 / 摄像机运动 / 动作过程**，只描写场景与主体的静态状态。"

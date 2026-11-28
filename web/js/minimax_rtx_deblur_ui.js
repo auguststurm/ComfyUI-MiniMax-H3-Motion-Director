@@ -10,8 +10,7 @@ let stopLocaleSync = null;
 function currentLanguage(root) {
     const locale = getLocale?.();
     if (locale === "en" || locale === "zh") return locale;
-    const label = root.querySelector('[data-post-text="upscale"]')?.textContent || "";
-    return label.includes("放大") ? "zh" : "en";
+    return "en"; // UI is English-only now; sniffer kept for legacy callers
 }
 
 function setText(element, text) {
@@ -34,9 +33,7 @@ function syncRefineScheduleInputs(root) {
         denoise.removeAttribute("step");
         denoise.inputMode = "decimal";
         denoise.autocomplete = "off";
-        denoise.placeholder = zh
-            ? "例：0.25,0.15,0.1；单一数值应用全部 Pass"
-            : "e.g. 0.25,0.15,0.1; one value applies to all passes";
+        denoise.placeholder = "e.g. 0.25,0.15,0.1; one value applies to all passes";
     }
 
     if (steps) {
@@ -46,9 +43,7 @@ function syncRefineScheduleInputs(root) {
         steps.removeAttribute("step");
         steps.inputMode = "numeric";
         steps.autocomplete = "off";
-        steps.placeholder = zh
-            ? "例：8,4,2；单一数值应用全部 Pass"
-            : "e.g. 8,4,2; one value applies to all passes";
+        steps.placeholder = "e.g. 8,4,2; one value applies to all passes";
     }
 }
 
@@ -67,17 +62,16 @@ function syncRefineScheduleSummary(root) {
     }
     if (steps.includes(",")) {
         text = text
-            .replace("Auto Steps", `${steps} Steps`)
-            .replace("自动步数", `${steps} 步`);
+            .replace("Auto Steps", `${steps} Steps`);
     }
     if (summary.textContent !== text) summary.textContent = text;
 }
 
 function syncText(root, section) {
-    const zh = currentLanguage(root) === "zh";
-    setText(section.querySelector("[data-rtx-deblur-enabled-label]"), zh ? "开 / 关" : "ON / OFF");
-    setText(section.querySelector("[data-rtx-deblur-quality-label]"), zh ? "质量" : "Quality");
-    setText(section.querySelector("[data-rtx-deblur-strength-label]"), zh ? "强度" : "Strength");
+    const zh = currentLanguage(root) === "zh"; // kept for signature stability; UI strings are EN-only
+    setText(section.querySelector("[data-rtx-deblur-enabled-label]"), "ON / OFF");
+    setText(section.querySelector("[data-rtx-deblur-quality-label]"), "Quality");
+    setText(section.querySelector("[data-rtx-deblur-strength-label]"), "Strength");
     syncRefineScheduleInputs(root);
     syncRefineScheduleSummary(root);
 }

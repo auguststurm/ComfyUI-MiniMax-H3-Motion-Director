@@ -92,10 +92,10 @@ const DIRECTOR_GROUP_INPUT_NAMES = new Set([
 // load, ComfyUI can persist them as input sockets instead, shifting every later
 // widget value by one slot. Repair that graph shape before node construction.
 const DIRECTOR_GROUP_WIDGET_LAYOUT = Object.freeze([
-    [2, "采样设置"],
+    [2, "Sampling Settings"],
     [12, "Motion Context"],
-    [18, "高级采样"],
-    [24, "性能"],
+    [18, "Advanced Sampling"],
+    [24, "Performance"],
     [27, "Experimental"],
 ]);
 

@@ -188,7 +188,7 @@ function syncOutputUi(node) {
     let changed = false;
 
     const syncGlobalRefineVisibleText = () => {
-        const label = getLocale() === "en" ? "Global Refine" : "全局精修";
+        const label = "Global Refine";
         let localChanged = false;
         const tab = outputUi.liveRoot?.querySelector?.('[data-live-tab="global_refine"]');
         if (tab && tab.textContent !== label) {
@@ -200,8 +200,7 @@ function syncOutputUi(node) {
             if (!element) continue;
             const text = String(element.textContent || "");
             const next = text
-                .replace(/^放大(?=\s*·|$)/, label)
-                .replace(/^Global Refine(?=\s*·|$)/, label);
+                .replace(/^Global Refine(?=\s*·|$)/, label); // legacy zh prefix handled by the legacy match below
             if (next !== text) {
                 element.textContent = next;
                 localChanged = true;
@@ -253,9 +252,9 @@ function syncOutputUi(node) {
             }
             const target = outputUi.liveRoot?.querySelector?.("[data-pipeline-status]");
             if (!target) return setPipelineStatus(detail);
-            const zh = getLocale() !== "en";
-            const segmentWord = zh ? "片段" : "Segment";
-            const frameWord = zh ? "帧" : "Frame";
+            const zh = getLocale() !== "en"; // fixed EN; kept for structure below
+            const segmentWord = "Segment";
+            const frameWord = "Frame";
             const segment = detail.timeline_segment || detail.segment || 1;
             const total = detail.timeline_segment_total || detail.segment_total || 1;
             const progress = Number(detail.phase_max) > 1

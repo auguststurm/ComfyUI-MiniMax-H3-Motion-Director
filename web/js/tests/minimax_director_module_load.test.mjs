@@ -34,6 +34,26 @@ Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
 });
 
+// Minimal window.comfyAPI shim so the packaged ComfyUI scripts/app.js
+// (a re-export shim over window.comfyAPI) can be imported under node/jsdom.
+dom.window.comfyAPI = {
+    app: {
+        sanitizeNodeName: (name) => String(name || "").replace(/[^a-zA-Z0-9_]/g, "_"),
+        ComfyApp: class ComfyApp {},
+        app: {
+            registerExtension: (ext) => registeredExtensions.push(ext),
+            extensionManager: undefined,
+        },
+    },
+    api: {
+        api: {
+            addEventListener: () => {},
+            fetchApi: async () => ({ ok: true, json: async () => ({}) }),
+            registerExtension: () => {},
+        },
+        UnauthorizedError: class UnauthorizedError extends Error {},
+    },
+};
 const { __extensions } = await import("../../../scripts/app.js");
 await import("../minimax_timeline.js?director_module_load_smoke=1");
 

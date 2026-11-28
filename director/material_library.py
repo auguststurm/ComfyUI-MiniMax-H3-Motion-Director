@@ -23,10 +23,28 @@ _INPUT_SUBDIR = "minimax_material_library"
 _SAFE_EXT = re.compile(r"^\.[A-Za-z0-9]{1,10}$")
 
 DEFAULT_CATEGORIES: dict[str, tuple[str, ...]] = {
-    "image": ("人物", "场景", "道具", "其他"),
-    "audio": ("音色", "台词", "音效", "音乐", "其他"),
-    "video": ("人物", "场景", "动作", "镜头", "其他"),
-    "prompt": ("人物", "场景", "动作", "运镜", "风格", "对白", "其他"),
+    "image": ("Person", "Scene", "Prop", "Other"),
+    "audio": ("Voice", "Line", "SFX", "Music", "Other"),
+    "video": ("Person", "Scene", "Action", "Camera", "Other"),
+    "prompt": ("Person", "Scene", "Action", "Camera move", "Style", "Dialogue", "Other"),
+}
+
+# Legacy zh category names stored by older builds → canonical English names.
+# User-created custom categories (any other string) pass through untouched.
+_LEGACY_CATEGORY_ALIASES: dict[str, str] = {
+    "人物": "Person",
+    "场景": "Scene",
+    "道具": "Prop",
+    "其他": "Other",
+    "音色": "Voice",
+    "台词": "Line",
+    "音效": "SFX",
+    "音乐": "Music",
+    "动作": "Action",
+    "镜头": "Camera",
+    "运镜": "Camera move",
+    "风格": "Style",
+    "对白": "Dialogue",
 }
 
 ALLOWED_EXTENSIONS: dict[str, set[str]] = {
@@ -93,7 +111,7 @@ def _normalize_kind(value: Any) -> str:
     return kind
 
 
-def _normalize_title(value: Any, fallback: str = "未命名素材") -> str:
+def _normalize_title(value: Any, fallback: str = "Untitled material") -> str:
     title = str(value or "").replace("\x00", "").strip()
     if not title:
         title = fallback
@@ -122,6 +140,11 @@ def _default_document() -> dict[str, Any]:
     return {"schema_version": SCHEMA_VERSION, "categories": _default_categories_document(), "items": []}
 
 
+def _canonical_category(value: str) -> str:
+    """Map legacy zh category names to the English canonical name; pass through custom names."""
+    return _LEGACY_CATEGORY_ALIASES.get(value, value)
+
+
 def _ensure_categories_document(data: dict[str, Any]) -> dict[str, list[str]]:
     raw = data.get("categories")
     categories: dict[str, list[str]] = {}
@@ -132,7 +155,7 @@ def _ensure_categories_document(data: dict[str, Any]) -> dict[str, list[str]]:
             if isinstance(maybe, list):
                 for value in maybe:
                     try:
-                        name = _normalize_category_name(value)
+                        name = _canonical_category(_normalize_category_name(value))
                     except MaterialLibraryError:
                         continue
                     if name not in names:
@@ -150,7 +173,7 @@ def _categories_for(data: dict[str, Any], kind: str) -> list[str]:
 
 
 def _normalize_category(data: dict[str, Any], kind: str, value: Any) -> str:
-    category = str(value or "").strip() or "其他"
+    category = _canonical_category(str(value or "").strip()) or "Other"
     if category not in _categories_for(data, kind):
         raise MaterialLibraryError("Unsupported material category.")
     return category
@@ -181,6 +204,20 @@ class MaterialLibraryStore:
             raise MaterialLibraryError("Material library index has invalid items data.")
         result = {"schema_version": SCHEMA_VERSION, "items": items}
         result["categories"] = _ensure_categories_document(data)
+        # Rewrite legacy zh item.category values to the canonical English names so
+        # the persisted index converges on the new labels on first read.
+        changed = False
+        for item in items:
+            if isinstance(item, dict) and isinstance(item.get("category"), str):
+                canonical = _canonical_category(item["category"])
+                if canonical != item["category"]:
+                    item["category"] = canonical
+                    changed = True
+        if changed:
+            try:
+                self._save_unlocked(result)
+            except Exception:
+                pass  # best-effort rewrite; the in-memory view is already canonical
         return result
 
     def _save_unlocked(self, data: dict[str, Any]) -> None:
@@ -280,7 +317,7 @@ class MaterialLibraryStore:
                 "id": f"mat_{uuid.uuid4().hex}",
                 "type": kind,
                 "category": cat,
-                "title": _normalize_title(title, "未命名 Prompt"),
+                "title": _normalize_title(title, "Untitled prompt"),
                 "content": text,
                 "created_at": now,
                 "updated_at": now,
@@ -309,7 +346,7 @@ class MaterialLibraryStore:
                 "id": identity,
                 "type": normalized_kind,
                 "category": cat,
-                "title": _normalize_title(title, Path(original_name).stem or "未命名素材"),
+                "title": _normalize_title(title, Path(original_name).stem or "Untitled material"),
                 "relative_file": destination.relative_to(library_root().resolve()).as_posix(),
                 "original_name": original_name,
                 "mime_type": str(mime_type or mimetypes.guess_type(original_name)[0] or "application/octet-stream"),
@@ -345,7 +382,7 @@ class MaterialLibraryStore:
                 raise MaterialLibraryError("Material not found.")
             kind = _normalize_kind(found.get("type"))
             if "title" in patch:
-                found["title"] = _normalize_title(patch.get("title"), found.get("title") or "未命名素材")
+                found["title"] = _normalize_title(patch.get("title"), found.get("title") or "Untitled material")
             if "category" in patch:
                 found["category"] = _normalize_category(data, kind, patch.get("category"))
             if "content" in patch:

@@ -53,13 +53,17 @@ DEFAULT_ZHIPU_URL = "https://open.bigmodel.cn/api/paas/v4"
 DEFAULT_ZHIPU_MODEL = "glm-4.6v-flash"
 DEFAULT_OPENAI_COMPAT_URL = "http://127.0.0.1:8080/v1"
 API_FORMAT_OLLAMA = "Ollama"
+API_FORMAT_ZHIPU_EN = "Zhipu GLM"
+# Legacy stored combo value (older workflows persist the zh spelling).
 API_FORMAT_ZHIPU = "智谱 GLM"
 API_FORMAT_OPENAI_COMPAT = "OpenAI Compatible"
 _LEGACY_OPENAI_FORMAT = "OpenAI / vLLM"
 DEFAULT_API_FORMAT = API_FORMAT_OLLAMA
+OPENAI_COMPAT_MODE_STANDARD_EN = "standard"
+# Legacy stored combo value (older workflows persist the zh spelling).
 OPENAI_COMPAT_MODE_STANDARD = "标准"
 OPENAI_COMPAT_MODE_LLAMA_SWAP = "llama-swap"
-DEFAULT_OPENAI_COMPAT_MODE = OPENAI_COMPAT_MODE_STANDARD
+DEFAULT_OPENAI_COMPAT_MODE = OPENAI_COMPAT_MODE_STANDARD_EN
 # Prefer current MiniMax H3 names while retaining legacy fallbacks for existing setups.
 DEFAULT_OLLAMA_NUM_CTX = int(
     os.environ.get(
@@ -113,10 +117,11 @@ def default_model_for_format(api_format: str) -> str:
 
 
 def normalize_openai_compat_mode(value: str | None = None) -> str:
+    """Canonical mode is 'standard' / 'llama-swap'; legacy zh combo values fold in."""
     mode = str(value or "").strip()
     if mode.lower() == OPENAI_COMPAT_MODE_LLAMA_SWAP:
         return OPENAI_COMPAT_MODE_LLAMA_SWAP
-    return OPENAI_COMPAT_MODE_STANDARD
+    return OPENAI_COMPAT_MODE_STANDARD_EN
 
 
 def ollama_native_base(url: str) -> str:
@@ -170,6 +175,8 @@ def llm_models_endpoint(url: str, api_format: str) -> str:
 def infer_api_format(url: str, explicit: str = DEFAULT_API_FORMAT) -> str:
     if explicit == _LEGACY_OPENAI_FORMAT:
         explicit = API_FORMAT_OPENAI_COMPAT
+    if explicit == API_FORMAT_ZHIPU_EN:  # canonical frontend spelling
+        explicit = API_FORMAT_ZHIPU
     if explicit in (API_FORMAT_OLLAMA, API_FORMAT_ZHIPU, API_FORMAT_OPENAI_COMPAT):
         return explicit
     base = coerce_llm_url(url)
@@ -227,8 +234,8 @@ def _prepare_zhipu_images(model: str, images: list[str]) -> tuple[list[str], str
         return [], None
     if zhipu_legacy_4v_flash(model):
         return [], (
-            "智谱 glm-4v-flash 不支持 Base64 图片。"
-            "带参考图/视频帧扩写请改用 glm-4.6v-flash 或 glm-4.5v-flash。"
+            "Zhipu glm-4v-flash does not accept Base64 images."
+            "For reference-image / video-frame enhancement use glm-4.6v-flash or glm-4.5v-flash."
         )
     if zhipu_legacy_4v_flash(model) is False and "4v-plus" in (model or "").lower():
         return images[:5], None
@@ -239,12 +246,12 @@ def _format_zhipu_http_error(status: int, body: str, *, model: str) -> str:
     if status == 400 and "1210" in body and "messages.content.type" in body:
         if not zhipu_supports_vision(model):
             return (
-                f"HTTP {status}: 智谱模型 {model} 为纯文本模型，不支持附带图片。"
-                "带参考图/视频帧扩写请改用 glm-4.6v-flash；纯文本扩写可用 glm-4-flash-250414。"
+                f"HTTP {status}: Zhipu model {model} is text-only and cannot take images."
+                "For reference-image / video-frame enhancement use glm-4.6v-flash; for text-only use glm-4-flash-250414."
             )
         return (
-            f"HTTP {status}: 智谱消息格式错误（{body[:200]}）。"
-            "请确认使用支持视觉的模型（如 glm-4.6v-flash）。"
+            f"HTTP {status}: Zhipu message format error ({body[:200]})."
+            "Make sure a vision-capable model (e.g. glm-4.6v-flash) is selected."
         )
     return f"HTTP {status}: {body[:500]}"
 
@@ -371,6 +378,7 @@ def _sanitize_enhanced_prompt(text: str) -> str:
         return t
     t = re.sub(r"@image(\d)(?!\d)", r"image\1", t, flags=re.IGNORECASE)
     t = re.sub(r"reference\s+image(\d)(?!\d)", r"image\1", t, flags=re.IGNORECASE)
+    # Legacy zh LLM output ("reference slot imageN" wording) -> canonical reference tag.
     t = re.sub(r"参考\s*slot\s*", "参考图 ", t, flags=re.IGNORECASE)
     t = re.sub(r"\bslot\s*image(\d)\b", r"image\1", t, flags=re.IGNORECASE)
     t = re.sub(r"image(\d)\s*slot\b", r"image\1", t, flags=re.IGNORECASE)
@@ -611,7 +619,7 @@ def enhance_prompt_sync(
     endpoint = llm_chat_endpoint(base_url, api_format)
 
     if api_format == API_FORMAT_ZHIPU and not resolve_api_key(api_format, api_key):
-        return None, "智谱 API Key 未配置（请在面板填写或设置环境变量）"
+        return None, "Zhipu API key is not configured (set it in the panel or via environment variable)."
 
     src_count = vision_source_count if vision_source_count is not None else 0
     slots = list(ref_slots or [])
@@ -736,19 +744,19 @@ def enhance_prompt_sync(
     if normalize_output_language(output_language) == "zh":
         if replace_task and src_count > 0 and slots:
             system_prompt += (
-                " 替换任务：「将视频中…」只写源视频 frame 附件里待替换对象的现行外观；"
-                "「imageN 中的…」只写参考图 imageN 附件里的目标外观；二者禁止对调。"
+                " Replace task: the 'in the video ...' clause describes only the current look of the subject in the source video frame attachments;"
+                " the 'in imageN ...' clause describes only the target look from reference image imageN; never swap them."
             )
         elif directive_slots or feature_enhance:
             system_prompt += (
-                " 扩写正文须为简体中文；保留 image0、image1、frame0 等英文编号。"
-                "若用户指定 @imageN：「将视频中…」只写 frame 待替换对象；"
-                "「imageN 中的…」只写参考图目标外观；禁止对调混用。"
+                " The enhanced body must be Simplified Chinese; keep identifiers such as image0, image1, frame0 in English."
+                " If the user tags @imageN: 'in the video ...' describes only the frame subject;"
+                " 'in imageN ...' describes only the reference-image target; never swap or mix them."
             )
         if detailed_mode:
             system_prompt += (
-                f" 角色特征增强已开启：imageN 外观须逐条可对照参考图，总汉字≥{DETAILED_MIN_TOTAL_HAN}；"
-                "参考图是什么风格写什么风格，禁止文学臆造。"
+                f" Character feature enhance is on: every imageN appearance clause must map to the reference image, total >= {DETAILED_MIN_TOTAL_HAN} chars;"
+                " match the reference image's actual style; no literary invention."
             )
     elif detailed_mode:
         system_prompt += (
@@ -851,9 +859,9 @@ def enhance_prompt_sync(
             if last[1] and _is_ollama_context_error(last[1]):
                 return None, (
                     f"{last[1]} "
-                    f"（已自动放大 num_ctx 并压缩 Vision 图片仍不足；"
-                    f"可设环境变量 MINIMAX_H3_PE_OLLAMA_NUM_CTX=65536，"
-                    f"或减少参考图/源视频帧，或换更小 Vision 模型）"
+                    "(num_ctx was auto-raised and vision images shrunk, still not enough;"
+                    " set MINIMAX_H3_PE_OLLAMA_NUM_CTX=65536,"
+                    " or use fewer reference images / source frames, or a smaller vision model)"
                 )
             return last
         num_ctx = DEFAULT_OLLAMA_NUM_CTX if api_format == API_FORMAT_OLLAMA else 0
@@ -915,18 +923,18 @@ def enhance_prompt_sync(
             if use_replace_structured and enhance_pass + 1 < max_passes:
                 chat_prompt = (
                     formatted
-                    + "\n\n【错误】必须返回 JSON，含 frame_subject 与 image"
-                    f"{directive_slots[0]}_target，禁止 rewritten_text。"
-                    "frame_subject 只写 frame 图；imageN_target 只写 imageN 图，禁止对调。"
+                    + "\n\n[ERROR] You must return JSON with frame_subject and image"
+                    f"{directive_slots[0]}_target; do not return rewritten_text."
+                    " frame_subject describes only the frame image; imageN_target only the imageN image; never swap them."
                 )
                 continue
             if not (raw or "").strip():
                 hint = (
-                    "LLM 返回内容为空。"
-                    "若使用 qwen3 等思考模型，请升级 Ollama 或换用 glm-4-flash / qwen2.5 等非思考模型。"
+                    "The LLM returned empty content."
+                    "For thinking models such as qwen3, upgrade Ollama or switch to a non-thinking model like glm-4-flash / qwen2.5."
                 )
                 return None, hint
-            return None, f"LLM 返回无法解析（前 120 字）：{(raw or '')[:120]}"
+            return None, f"Could not parse LLM output (first 120 chars): {(raw or '')[:120]}"
 
         parsed = ensure_user_reference_tags(parsed, user_slots or directive_slots)
         han = count_han_chars(parsed)

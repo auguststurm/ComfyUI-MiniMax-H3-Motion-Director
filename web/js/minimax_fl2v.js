@@ -699,14 +699,14 @@ export function mountFl2vPanel(parent) {
     wrap.className = "bd-fl2v-detail-wrap";
     wrap.innerHTML = `
         <div class="bd-fl2v-hint" data-r="fl2v-hint">
-            <b data-i18n="panel.fl2v.howToTitle">怎么用</b>：
+            <b data-i18n="panel.fl2v.howToTitle">How to use</b>:
             <span data-i18n-html="panel.fl2v.hint"></span>
         </div>
         <div class="bd-fl2v-workbench" data-r="fl2v-workbench">
             <div class="bd-fl2v-shots" data-r="fl2v-shots"></div>
         </div>
         <div class="bd-fl2v-detail hidden" data-r="fl2v-detail">
-            <span class="bd-label" data-i18n="panel.fl2v.shotPrompt">本镜提示词</span>
+            <span class="bd-label" data-i18n="panel.fl2v.shotPrompt">Shot prompt</span>
             <textarea data-r="fl2v-prompt" data-i18n-placeholder="placeholder.fl2vShot" placeholder=""></textarea>
             <textarea data-r="fl2v-negative" class="hidden" hidden aria-hidden="true"></textarea>
         </div>
@@ -749,7 +749,11 @@ export function stripFl2vPromptBody(text) {
         "再次强调：开头锁定image0，结尾锁定image1。",
         "再次强调：开头锁定image0。",
         "再次强调：结尾锁定尾帧。",
-        "中间过程：",
+        "Keep first and last frames: the opening must be image0, the ending must be image1.",
+        "Keep the first frame: the opening must be image0.",
+        "Keep the last frame: the ending locks to the end image.",
+        "Keep first and last frames: the opening locks to the start image, the ending locks to the end image.",
+        "Interlude:",
     ];
     let changed = true;
     while (changed && out) {
@@ -783,7 +787,7 @@ export function flushFl2vPromptDraft(editor) {
     if (ui.negative) shot.negativePrompt = ui.negative.value || "";
 }
 
-/** Output canvas W/H for shot-slot aspect-ratio (matches 输出分辨率). */
+/** Output canvas W/H for shot-slot aspect-ratio (matches Output Resolution). */
 export function getFl2vOutputSize(editor) {
     const out = editor?.timeline?.output || {};
     let w = parseInt(out.width, 10) || 0;
@@ -940,12 +944,12 @@ export function transferFl2vSlotImage(editor, fromShot, fromSlot, toShot, toSlot
     if (!srcImg?.imageFile) return false;
 
     if (fromShot === toShot) {
-        // 组内：互换（目标空则等于移动）
+        // Within a shot: swap (empty target equals move).
         const dstImg = getFl2vSlotImage(dst, toSlot);
         setFl2vSlotImage(src, fromSlot, cloneFl2vImageRef(dstImg));
         setFl2vSlotImage(dst, toSlot, cloneFl2vImageRef(srcImg));
     } else {
-        // 组间：复制到目标（源保留）
+        // Across shots: copy to target (source keeps its slot).
         setFl2vSlotImage(dst, toSlot, cloneFl2vImageRef(srcImg));
     }
     syncFl2vFromShots(editor);
@@ -1488,7 +1492,7 @@ export function setFl2vToolbar(editor, enabled) {
         editor.equalCountInput.disabled = enabled;
         editor.equalCountInput.classList.toggle("hidden", enabled);
     }
-    // Hide legacy "upload video" — use 添加一组 instead.
+    // Hide legacy "upload video" — use Add-shot instead.
     if (editor.btnVideo) {
         editor.btnVideo.classList.toggle("hidden", enabled);
         editor.btnVideo.disabled = enabled;

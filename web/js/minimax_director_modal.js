@@ -116,6 +116,8 @@ export function createDirectorModal({
     languageButton.dataset.a = "lang-toggle";
 
     launcher.append(openButton, languageButton);
+    // Locale is permanently English; hide the toggle button (kept for layout/legacy compat).
+    languageButton.hidden = true;
     launcherHost.replaceChildren(launcher);
 
     const overlay = document.createElement("div");

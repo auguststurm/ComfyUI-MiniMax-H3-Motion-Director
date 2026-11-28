@@ -47,93 +47,80 @@ const POST_TEXT = {
         missing_no_downgrade: "Not installed (stage will fail without downgrade)",
         lbh_note: "Director scans compatible MiniMax H3 learned-latent checkpoints from models/latent_upscale_models automatically. Select a checkpoint below; its 2D/3D architecture is detected from the weights. No separate LBH custom node is required.",
     },
-    zh: {
-        global_title: "全局精修", face_title: "人脸精修", sampling: "二次采样",
-        upscale: "放大", output_resolution: "输出分辨率",
-        detection_canvas: "检测", tracking_denoise: "精修",
-        stitch: "回贴", advanced: "高级设置", enabled: "开 / 关", disabled: "已停用",
-        detection_note: "通常只需选择人脸检测模型。置信度 0.35 可直接使用，漏脸时再降低。",
-        refine_note: "自适应会加强远处小脸、减弱近处大脸，避免重写已有细节。",
-        stitch_note: "推荐矩形遮罩；只有确实需要更贴脸的边缘时再使用 SAM。",
-        no_face_detector: "未找到人脸检测模型，建议放入 face_yolov8m.pt。",
-        runtime_detected: "已检测到运行库（生成时验证）",
-        missing_no_downgrade: "未安装（此阶段会失败，不会自动降级）",
-        lbh_note: "Director 会自动扫描 models/latent_upscale_models 中兼容的 MiniMax H3 Learned Latent checkpoint。只需选择模型，2D/3D 架构会直接从权重自动识别；无需另装 LBH 自定义节点。",
-    },
 };
 
 const POST_LABELS = {
-    "global_refine.denoise": ["Denoise", "降噪强度"],
-    "global_refine.steps": ["Steps (0=Auto)", "步数（0=自动）"],
-    "global_refine.seed_mode": ["Refine Randomness", "精修随机性"],
-    "global_refine.seed_offset": ["Seed Offset", "Seed 偏移"],
-    "global_refine.result_previews_enabled": ["Pass Result Previews (extra VAE decode)", "阶段结果预览（额外 VAE 解码）"],
-    "global_refine.skip_fl2v": ["Skip FL2V", "跳过 FL2V"],
-    "global_refine.upscale_method": ["Method", "放大方法"],
-    "global_refine.upscale_model": ["Model", "模型"],
-    "global_refine.latent_upscale_model": ["H3 Latent Model", "H3 Latent 模型"],
-    "global_refine.latent_upscale_precision": ["Precision", "精度"],
-    "global_refine.latent_upscale_device": ["Device", "设备"],
-    "global_refine.vsr_quality": ["VSR Quality", "VSR 质量"],
-    "global_refine.resolution_mode": ["Resolution", "分辨率模式"],
-    "global_refine.aspect": ["Aspect", "画幅比"],
-    "global_refine.megapixels": ["Megapixels", "百万像素"],
-    "global_refine.width": ["Width", "宽度"],
-    "global_refine.height": ["Height", "高度"],
-    "face_refine.detector": ["Detector Engine", "检测引擎"], "face_refine.detector_model": ["Face Detector Model", "人脸检测模型"],
-    "face_refine.confidence": ["Confidence", "置信度"], "face_refine.select": ["Target Face", "目标人脸"],
-    "face_refine.crop_factor": ["Crop Factor", "裁切倍率"], "face_refine.canvas_mode": ["Canvas Quality", "画布质量"],
-    "face_refine.canvas_size": ["Canvas Size", "画布尺寸"], "face_refine.smooth_method": ["Smooth", "平滑方法"],
-    "face_refine.smooth_window": ["Centre Window", "中心平滑窗口"], "face_refine.size_smooth_window": ["Size Window", "尺寸平滑窗口"],
-    "face_refine.size_mode": ["Size Mode", "尺寸模式"], "face_refine.adaptive": ["Adaptive Strength", "自适应强度"],
-    "face_refine.base_denoise": ["Refine Strength", "精修强度"],
-    "face_refine.strength_small_face": ["Small Face", "小脸强度"],
-    "face_refine.strength_large_face": ["Large Face", "大脸强度"], "face_refine.face_px_small": ["Face px Small", "小脸像素阈值"],
-    "face_refine.face_px_large": ["Face px Large", "大脸像素阈值"], "face_refine.mask_mode": ["Mask", "遮罩"],
-    "face_refine.paste_region": ["Paste", "回贴区域"], "face_refine.feather": ["Feather (source px)", "羽化（源画面 px）"],
-    "face_refine.colour_match": ["Colour Match", "颜色匹配"], "face_refine.blend": ["Blend", "混合"],
-    "face_refine.undetected_frames": ["Undetected", "未检测帧"], "face_refine.identity_reference": ["Identity Reference", "身份参考图"],
-    "face_refine.identity_track": ["Identity Track", "身份跟踪"], "face_refine.identity_threshold": ["Identity Threshold", "身份阈值"],
-    "face_refine.fallback_detector": ["Fallback Detector", "备用检测器"], "face_refine.fallback_head_frac": ["Fallback Head Frac", "备用头部比例"],
-    "face_refine.gamma": ["Gamma", "伽马"], "face_refine.denoise_smooth": ["Denoise Smooth", "降噪平滑"],
-    "face_refine.mask_dilation": ["Mask Dilation (canvas px)", "遮罩扩张（画布 px）"], "face_refine.feather_scales_with_crop": ["Legacy canvas feather", "旧式画布羽化"],
-    "face_refine.sam_model": ["SAM Model", "SAM 模型"], "face_refine.sam_threshold": ["SAM Threshold", "SAM 阈值"],
-    "face_refine.sam_dilation": ["SAM Dilation", "SAM 扩张"], "face_refine.sam_temporal_smooth": ["SAM Temporal", "SAM 时序平滑"],
+    "global_refine.denoise": "Denoise",
+    "global_refine.steps": "Steps (0=Auto)",
+    "global_refine.seed_mode": "Refine Randomness",
+    "global_refine.seed_offset": "Seed Offset",
+    "global_refine.result_previews_enabled": "Pass Result Previews (extra VAE decode)",
+    "global_refine.skip_fl2v": "Skip FL2V",
+    "global_refine.upscale_method": "Method",
+    "global_refine.upscale_model": "Model",
+    "global_refine.latent_upscale_model": "H3 Latent Model",
+    "global_refine.latent_upscale_precision": "Precision",
+    "global_refine.latent_upscale_device": "Device",
+    "global_refine.vsr_quality": "VSR Quality",
+    "global_refine.resolution_mode": "Resolution",
+    "global_refine.aspect": "Aspect",
+    "global_refine.megapixels": "Megapixels",
+    "global_refine.width": "Width",
+    "global_refine.height": "Height",
+    "face_refine.detector": "Detector Engine", "face_refine.detector_model": "Face Detector Model",
+    "face_refine.confidence": "Confidence", "face_refine.select": "Target Face",
+    "face_refine.crop_factor": "Crop Factor", "face_refine.canvas_mode": "Canvas Quality",
+    "face_refine.canvas_size": "Canvas Size", "face_refine.smooth_method": "Smooth",
+    "face_refine.smooth_window": "Centre Window", "face_refine.size_smooth_window": "Size Window",
+    "face_refine.size_mode": "Size Mode", "face_refine.adaptive": "Adaptive Strength",
+    "face_refine.base_denoise": "Refine Strength",
+    "face_refine.strength_small_face": "Small Face",
+    "face_refine.strength_large_face": "Large Face", "face_refine.face_px_small": "Face px Small",
+    "face_refine.face_px_large": "Face px Large", "face_refine.mask_mode": "Mask",
+    "face_refine.paste_region": "Paste", "face_refine.feather": "Feather (source px)",
+    "face_refine.colour_match": "Colour Match", "face_refine.blend": "Blend",
+    "face_refine.undetected_frames": "Undetected", "face_refine.identity_reference": "Identity Reference",
+    "face_refine.identity_track": "Identity Track", "face_refine.identity_threshold": "Identity Threshold",
+    "face_refine.fallback_detector": "Fallback Detector", "face_refine.fallback_head_frac": "Fallback Head Frac",
+    "face_refine.gamma": "Gamma", "face_refine.denoise_smooth": "Denoise Smooth",
+    "face_refine.mask_dilation": "Mask Dilation (canvas px)", "face_refine.feather_scales_with_crop": "Legacy canvas feather",
+    "face_refine.sam_model": "SAM Model", "face_refine.sam_threshold": "SAM Threshold",
+    "face_refine.sam_dilation": "SAM Dilation", "face_refine.sam_temporal_smooth": "SAM Temporal",
 };
 
 const POST_OPTION_LABELS = {
     "global_refine.seed_mode": {
-        inherit: ["Keep original Seed (recommended)", "保持原 Seed（推荐）"],
-        offset: ["Use Seed offset", "使用 Seed 偏移"],
+        inherit: "Keep original Seed (recommended)",
+        offset: "Use Seed offset",
     },
     "global_refine.upscale_method": {
-        lanczos: ["Lanczos", "Lanczos"], upscale_model: ["Upscale Model", "放大模型"],
-        nvidia_rtx_vsr: ["NVIDIA RTX VSR", "NVIDIA RTX VSR"],
-        h3_learned_latent: ["H3 Learned Latent", "H3 Learned Latent"],
+        lanczos: "Lanczos", upscale_model: "Upscale Model",
+        nvidia_rtx_vsr: "NVIDIA RTX VSR",
+        h3_learned_latent: "H3 Learned Latent",
     },
-    "global_refine.latent_upscale_precision": { fp16: ["FP16", "FP16"], bf16: ["BF16", "BF16"], fp32: ["FP32", "FP32"] },
-    "global_refine.latent_upscale_device": { cuda: ["CUDA", "CUDA"], cpu: ["CPU", "CPU"] },
+    "global_refine.latent_upscale_precision": { fp16: "FP16", bf16: "BF16", fp32: "FP32" },
+    "global_refine.latent_upscale_device": { cuda: "CUDA", cpu: "CPU" },
     "global_refine.vsr_quality": {
-        low: ["Low", "Low"], medium: ["Medium", "Medium"], high: ["High", "High"], ultra: ["Ultra", "Ultra"],
+        low: "Low", medium: "Medium", high: "High", ultra: "Ultra",
     },
     "global_refine.resolution_mode": {
-        follow_director: ["Follow Director", "跟随 Director"],
-        aspect_megapixels: ["Aspect + Megapixels", "画幅比 + 百万像素"], custom: ["Custom", "自定义"],
+        follow_director: "Follow Director",
+        aspect_megapixels: "Aspect + Megapixels", custom: "Custom",
     },
-    "face_refine.select": { largest: ["Largest", "最大脸"], most_central: ["Most central", "最靠近中心"] },
+    "face_refine.select": { largest: "Largest", most_central: "Most central" },
     "face_refine.canvas_mode": {
-        manual: ["Manual", "手动"], auto_no_downscale: ["Preserve source detail", "保留原始细节"],
-        auto_capped_768: ["Auto (recommended, max 768)", "自动（推荐，上限 768）"],
+        manual: "Manual", auto_no_downscale: "Preserve source detail",
+        auto_capped_768: "Auto (recommended, max 768)",
     },
     "face_refine.smooth_method": {
-        gaussian: ["Gaussian", "高斯"], savgol: ["Savitzky–Golay", "Savitzky–Golay"],
-        moving_average: ["Moving average", "移动平均"],
+        gaussian: "Gaussian", savgol: "Savitzky–Golay",
+        moving_average: "Moving average",
     },
-    "face_refine.size_mode": { adaptive: ["Adaptive", "自适应"], stable: ["Stable", "稳定"] },
-    "face_refine.mask_mode": { rect: ["Rectangle (recommended)", "矩形（推荐）"], ellipse: ["Ellipse", "椭圆"], sam: ["SAM (optional)", "SAM（可选）"] },
-    "face_refine.paste_region": { face_rect: ["Face rectangle", "人脸区域"], full_crop: ["Full crop", "完整裁切区"] },
-    "face_refine.undetected_frames": { fade: ["Fade", "淡出"], skip: ["Skip", "跳过"] },
-    "face_refine.fallback_detector": { none: ["None", "无"] },
+    "face_refine.size_mode": { adaptive: "Adaptive", stable: "Stable" },
+    "face_refine.mask_mode": { rect: "Rectangle (recommended)", ellipse: "Ellipse", sam: "SAM (optional)" },
+    "face_refine.paste_region": { face_rect: "Face rectangle", full_crop: "Full crop" },
+    "face_refine.undetected_frames": { fade: "Fade", skip: "Skip" },
+    "face_refine.fallback_detector": { none: "None" },
 };
 
 export function normalizePostprocessConfig(raw) {
@@ -241,22 +228,22 @@ export function faceRefineVisibility(config){
 
 export function globalRefineSummary(config, width = 864, height = 480, locale = "en") {
     const global = normalizePostprocessConfig(config).global_refine;
-    const zh = locale === "zh";
-    if (!global.enabled) return POST_TEXT[zh ? "zh" : "en"].disabled;
+    const zh = locale === "zh"; // locale param kept for signature stability; only EN strings remain
+    if (!global.enabled) return POST_TEXT.en.disabled;
     const parts = [];
     if (global.second_sampling_enabled) {
-        const steps = Number(global.steps) > 0 ? `${global.steps} ${zh ? "步" : "Steps"}` : (zh ? "自动步数" : "Auto Steps");
+        const steps = Number(global.steps) > 0 ? `${global.steps} Steps` : "Auto Steps";
         const seed = global.seed_mode === "offset"
-            ? `${zh ? "Seed 偏移" : "Seed Offset"} ${Number(global.seed_offset) >= 0 ? "+" : ""}${Number(global.seed_offset)}`
-            : (zh ? "保持原 Seed" : "Keep original Seed");
-        parts.push(zh ? "二次采样 ON" : "Second Sampling ON", `D${Number(global.denoise).toFixed(2)}`, steps, seed);
-        if (global.result_previews_enabled) parts.push(zh ? "阶段预览 ON" : "Pass Previews ON");
+            ? `${"Seed Offset"} ${Number(global.seed_offset) >= 0 ? "+" : ""}${Number(global.seed_offset)}`
+            : "Keep original Seed";
+        parts.push("Second Sampling ON", `D${Number(global.denoise).toFixed(2)}`, steps, seed);
+        if (global.result_previews_enabled) parts.push("Pass Previews ON");
     } else {
-        parts.push(zh ? "二次采样 OFF" : "Second Sampling OFF");
+        parts.push("Second Sampling OFF");
     }
     if (global.mode === "upscale") {
         const [targetW, targetH] = resolveGlobalTarget(config, width, height);
-        let method = global.upscale_method === "upscale_model" ? (global.upscale_model || (zh ? "放大模型" : "Upscale Model")) : "Lanczos";
+        let method = global.upscale_method === "upscale_model" ? (global.upscale_model || "Upscale Model") : "Lanczos";
         if (global.upscale_method === "nvidia_rtx_vsr") {
             const quality = String(global.vsr_quality || "high");
             method = `RTX VSR ${quality.charAt(0).toUpperCase()}${quality.slice(1)}`;
@@ -270,12 +257,12 @@ export function globalRefineSummary(config, width = 864, height = 480, locale = 
 
 export function faceRefineSummary(config, locale = "en") {
     const face = normalizePostprocessConfig(config).face_refine;
-    const zh = locale === "zh";
-    if (!face.enabled) return POST_TEXT[zh ? "zh" : "en"].disabled;
-    const canvas=face.canvas_mode==="manual"?`${face.canvas_size}`:face.canvas_mode==="auto_capped_768"?(zh?"自动 768":"Auto 768"):(zh?"保留细节":"Preserve detail");
-    const target=face.select==="most_central"?(zh?"中心脸":"Central face"):(zh?"最大脸":"Largest face");
-    const strength=`${face.adaptive?(zh?"自适应":"Adaptive"):(zh?"固定":"Fixed")} D${Number(face.base_denoise).toFixed(2)}`;
-    const mask=face.mask_mode==="sam"?"SAM":face.mask_mode==="ellipse"?(zh?"椭圆":"Ellipse"):(zh?"矩形":"Rect");
+    const zh = locale === "zh"; // locale param kept for signature stability; only EN strings remain
+    if (!face.enabled) return POST_TEXT.en.disabled;
+    const canvas=face.canvas_mode==="manual"?`${face.canvas_size}`:face.canvas_mode==="auto_capped_768"?("Auto 768"):("Preserve detail");
+    const target=face.select==="most_central"?("Central face"):("Largest face");
+    const strength=`${face.adaptive?("Adaptive"):("Fixed")} D${Number(face.base_denoise).toFixed(2)}`;
+    const mask=face.mask_mode==="sam"?"SAM":face.mask_mode==="ellipse"?("Ellipse"):("Rect");
     return `${target} · ${canvas} · ${strength} · ${mask}`;
 }
 
@@ -348,7 +335,7 @@ function ensureStyles() {
     document.head.appendChild(style);
 }
 
-function options(rows) { return rows.map(([value, label]) => `<option value="${value}">${label}</option>`).join(""); }
+function options(rows) { return rows.map((value) => `<option value="${value}">${String(value)}</option>`).join(""); }
 function field(label, path, type = "number", extra = "") {
     if (type === "select") return `<label class="mmx-post-field"><span data-field-label="${path}">${label}</span><select data-path="${path}">${extra}</select></label>`;
     if (type === "checkbox") return `<label class="mmx-post-field"><span data-field-label="${path}">${label}</span><input type="checkbox" data-path="${path}"></label>`;
@@ -362,14 +349,14 @@ export function mountPostprocessUI(container, store, { fetchApi, directorSize = 
     root.className = "mmx-postprocess";
     root.innerHTML = `
       <section class="mmx-post-column" data-section="global_refine">
-        <div class="mmx-post-head"><h3 data-post-text="global_title">全局精修</h3><label class="mmx-post-enable"><input type="checkbox" data-path="global_refine.enabled"> <span data-post-text="enabled">ON / OFF</span></label></div>
+        <div class="mmx-post-head"><h3 data-post-text="global_title">Global Refine</h3><label class="mmx-post-enable"><input type="checkbox" data-path="global_refine.enabled"> <span data-post-text="enabled">ON / OFF</span></label></div>
         <p class="mmx-post-summary" data-summary="global_refine"></p>
         <div class="mmx-post-section" data-second-sampling-section>
-          <div class="mmx-post-section-head"><h4 data-post-text="sampling">二次采样</h4><label class="mmx-post-subenable"><input type="checkbox" data-path="global_refine.second_sampling_enabled"> <span data-post-text="enabled">ON / OFF</span></label></div>
+          <div class="mmx-post-section-head"><h4 data-post-text="sampling">Second Sampling</h4><label class="mmx-post-subenable"><input type="checkbox" data-path="global_refine.second_sampling_enabled"> <span data-post-text="enabled">ON / OFF</span></label></div>
           <div class="mmx-post-section-body" data-second-sampling-body><div class="mmx-post-grid">
             ${field("Denoise", "global_refine.denoise", "number", 'min="0.01" max="1" step="0.01"')}
             ${field("Steps (0=Auto)", "global_refine.steps", "number", 'min="0" max="200" step="1"')}
-            ${field("Refine Randomness", "global_refine.seed_mode", "select", options([["inherit","Keep original Seed (recommended)"],["offset","Use Seed offset"]]))}
+            ${field("Refine Randomness", "global_refine.seed_mode", "select", options(["inherit","offset"]))}
             ${conditional("seed_offset", field("Seed Offset", "global_refine.seed_offset", "number", 'min="-2147483648" max="2147483647" step="1"'))}
             ${field("Pass Result Previews (extra VAE decode)", "global_refine.result_previews_enabled", "checkbox")}
             ${field("Skip FL2V", "global_refine.skip_fl2v", "checkbox")}
@@ -379,19 +366,19 @@ export function mountPostprocessUI(container, store, { fetchApi, directorSize = 
           <div class="mmx-post-section-head"><h4 data-post-text="upscale">Upscale</h4><label class="mmx-post-subenable"><input type="checkbox" data-upscale-enabled> <span data-post-text="enabled">ON / OFF</span></label></div>
           <div class="mmx-post-section-body" data-upscale-body>
             <div class="mmx-post-grid">
-              ${field("Method", "global_refine.upscale_method", "select", options([["lanczos","Lanczos"],["upscale_model","Upscale Model"],["nvidia_rtx_vsr","NVIDIA RTX VSR"],["h3_learned_latent","H3 Learned Latent"]]))}
+              ${field("Method", "global_refine.upscale_method", "select", options(["lanczos","upscale_model","nvidia_rtx_vsr","h3_learned_latent"]))}
               ${conditional("upscale_model", field("Model", "global_refine.upscale_model", "select", '<option value="">—</option>'))}
               ${conditional("learned_latent", field("H3 Latent Model", "global_refine.latent_upscale_model", "select", '<option value="">—</option>'))}
-              ${conditional("learned_latent", field("Precision", "global_refine.latent_upscale_precision", "select", options([["fp16","FP16"],["bf16","BF16"],["fp32","FP32"]])))}
-              ${conditional("learned_latent", field("Device", "global_refine.latent_upscale_device", "select", options([["cuda","CUDA"],["cpu","CPU"]])))}
+              ${conditional("learned_latent", field("Precision", "global_refine.latent_upscale_precision", "select", options(["fp16","bf16","fp32"])))}
+              ${conditional("learned_latent", field("Device", "global_refine.latent_upscale_device", "select", options(["cuda","cpu"])))}
               <p class="mmx-post-note mmx-post-wide" data-conditional="learned_latent" data-post-text="lbh_note"></p>
-              ${conditional("vsr_quality", field("VSR Quality", "global_refine.vsr_quality", "select", options([["low","Low"],["medium","Medium"],["high","High"],["ultra","Ultra"]])))}
+              ${conditional("vsr_quality", field("VSR Quality", "global_refine.vsr_quality", "select", options(["low","medium","high","ultra"])))}
               <div class="mmx-post-capability mmx-post-wide" data-conditional="vsr_status" data-capability="nvidia_rtx_vsr"></div>
             </div>
             <div class="mmx-post-divider-title" data-post-text="output_resolution">Output Resolution</div>
             <div class="mmx-post-grid">
-              ${field("Resolution", "global_refine.resolution_mode", "select", options([["follow_director","Follow Director"],["aspect_megapixels","Aspect + Megapixels"],["custom","Custom"]]))}
-              ${conditional("aspect", field("Aspect", "global_refine.aspect", "select", options([["1:1","1:1"],["4:3","4:3"],["3:4","3:4"],["16:9","16:9"],["9:16","9:16"],["21:9","21:9"]])))}
+              ${field("Resolution", "global_refine.resolution_mode", "select", options(["follow_director","aspect_megapixels","custom"]))}
+              ${conditional("aspect", field("Aspect", "global_refine.aspect", "select", options(["1:1","4:3","3:4","16:9","9:16","21:9"])))}
               ${conditional("megapixels", field("Megapixels", "global_refine.megapixels", "number", 'min="0.1" max="16" step="0.1"'))}
               ${conditional("width", field("Width", "global_refine.width", "number", 'min="32" max="8192" step="32"'))}
               ${conditional("height", field("Height", "global_refine.height", "number", 'min="32" max="8192" step="32"'))}
@@ -406,29 +393,29 @@ export function mountPostprocessUI(container, store, { fetchApi, directorSize = 
         <div class="mmx-post-section"><h4 data-post-text="detection_canvas">Detection</h4><p class="mmx-post-note" data-post-text="detection_note"></p><div class="mmx-post-grid">
           ${conditional("face_detector_model", field("Face Detector Model", "face_refine.detector_model", "select", '<option value="">—</option>'))}
           ${field("Confidence", "face_refine.confidence", "number", 'min="0.05" max="0.95" step="0.05"')}
-          ${field("Target Face", "face_refine.select", "select", options([["largest","largest"],["most_central","most_central"]]))}
+          ${field("Target Face", "face_refine.select", "select", options(["largest","most_central"]))}
           <div class="mmx-post-capability mmx-post-wide" data-capability="face_detector"></div>
         </div></div>
         <div class="mmx-post-section"><h4 data-post-text="tracking_denoise">Refine</h4><p class="mmx-post-note" data-post-text="refine_note"></p><div class="mmx-post-grid">
           ${field("Adaptive Strength", "face_refine.adaptive", "checkbox")}
           ${field("Refine Strength", "face_refine.base_denoise", "number", 'min="0.01" max="1" step="0.01"')}
-          ${field("Canvas Quality", "face_refine.canvas_mode", "select", options([["auto_capped_768","Auto (recommended, max 768)"],["auto_no_downscale","Preserve source detail"],["manual","Manual"]]))}
+          ${field("Canvas Quality", "face_refine.canvas_mode", "select", options(["auto_capped_768","auto_no_downscale","manual"]))}
           ${conditional("face_canvas_size", field("Canvas Size", "face_refine.canvas_size", "number", 'min="256" max="1536" step="32"'))}
         </div></div>
         <div class="mmx-post-section"><h4 data-post-text="stitch">Stitch</h4><p class="mmx-post-note" data-post-text="stitch_note"></p><div class="mmx-post-grid">
-          ${field("Mask", "face_refine.mask_mode", "select", options([["rect","Rectangle (recommended)"],["ellipse","Ellipse"],["sam","SAM (optional)"]]))}
+          ${field("Mask", "face_refine.mask_mode", "select", options(["rect","ellipse","sam"]))}
           ${conditional("face_sam_model", field("SAM Model", "face_refine.sam_model", "select", '<option value="">—</option>'))}
           ${field("Colour Match", "face_refine.colour_match", "checkbox")}
           ${field("Blend", "face_refine.blend", "number", 'min="0" max="1" step="0.05"')}
         </div></div>
         <details class="mmx-post-section mmx-post-advanced"><summary data-post-text="advanced">Advanced Settings</summary>
           <div class="mmx-post-divider-title">Tracking</div><div class="mmx-post-grid">
-            ${field("Detector Engine", "face_refine.detector", "select", options([["ultralytics","YOLO"],["insightface","InsightFace"]]))}
+            ${field("Detector Engine", "face_refine.detector", "select", options(["ultralytics","insightface"]))}
             ${field("Crop Factor", "face_refine.crop_factor", "number", 'min="1.2" max="5" step="0.1"')}
-            ${field("Smooth", "face_refine.smooth_method", "select", options([["gaussian","gaussian"],["savgol","savgol"],["moving_average","moving_average"]]))}
+            ${field("Smooth", "face_refine.smooth_method", "select", options(["gaussian","savgol","moving_average"]))}
             ${field("Centre Window", "face_refine.smooth_window", "number", 'min="1" max="201" step="2"')}
             ${field("Size Window", "face_refine.size_smooth_window", "number", 'min="1" max="201" step="2"')}
-            ${field("Size Mode", "face_refine.size_mode", "select", options([["adaptive","adaptive"],["stable","stable"]]))}
+            ${field("Size Mode", "face_refine.size_mode", "select", options(["adaptive","stable"]))}
           </div>
           <div class="mmx-post-divider-title">Adaptive Denoise</div><div class="mmx-post-grid">
             ${field("Small Face", "face_refine.strength_small_face", "number", 'min="0" max="1" step="0.05"')}
@@ -442,14 +429,14 @@ export function mountPostprocessUI(container, store, { fetchApi, directorSize = 
             ${field("Identity Track", "face_refine.identity_track", "checkbox")}
             ${conditional("face_identity", field("Identity Reference", "face_refine.identity_reference", "text"))}
             ${conditional("face_identity", field("Identity Threshold", "face_refine.identity_threshold", "number", 'min="0" max="1" step="0.01"'))}
-            ${field("Fallback Detector", "face_refine.fallback_detector", "select", options([["none","none"]]))}
+            ${field("Fallback Detector", "face_refine.fallback_detector", "select", options(["none"]))}
             ${conditional("face_fallback", field("Fallback Head Frac", "face_refine.fallback_head_frac", "number", 'min="0" max="1.5" step="0.05"'))}
           </div>
           <div class="mmx-post-divider-title">Stitch</div><div class="mmx-post-grid">
-            ${field("Paste", "face_refine.paste_region", "select", options([["face_rect","face_rect"],["full_crop","full_crop"]]))}
+            ${field("Paste", "face_refine.paste_region", "select", options(["face_rect","full_crop"]))}
             ${field("Feather", "face_refine.feather", "number", 'min="0" max="256" step="2"')}
             ${field("Mask Dilation", "face_refine.mask_dilation", "number", 'min="0" max="256" step="2"')}
-            ${field("Undetected", "face_refine.undetected_frames", "select", options([["fade","fade"],["skip","skip"]]))}
+            ${field("Undetected", "face_refine.undetected_frames", "select", options(["fade","skip"]))}
             ${field("Legacy canvas feather", "face_refine.feather_scales_with_crop", "checkbox")}
           </div>
           <div class="mmx-post-divider-title">SAM</div><div class="mmx-post-grid">
@@ -485,7 +472,7 @@ export function mountPostprocessUI(container, store, { fetchApi, directorSize = 
             element.textContent = POST_TEXT[lang][element.dataset.postText] || element.textContent;
         });
         root.querySelectorAll("[data-field-label]").forEach((element) => {
-            const pair = element.dataset.fieldLabel === "resolved_target" ? ["Final Size", "最终尺寸"] : POST_LABELS[element.dataset.fieldLabel];
+            const pair = element.dataset.fieldLabel === "resolved_target" ? "Final Size" : POST_LABELS[element.dataset.fieldLabel];
             if (pair) element.textContent = pair[lang === "zh" ? 1 : 0];
         });
         root.querySelectorAll("select[data-path]").forEach((select) => {

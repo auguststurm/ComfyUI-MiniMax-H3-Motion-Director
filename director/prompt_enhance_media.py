@@ -5,7 +5,14 @@
 # This derivative project is distributed under GPL-3.0.
 # See NOTICE and LICENSES/Apache-2.0-AIMixer.txt.
 
-"""Collect vision inputs and media helpers for director prompt enhancement."""
+"""Vision-attachment plumbing for the (unwired) director prompt enhancer.
+
+CJK below is functional, not UI chrome: the regexes and zh template branches
+parse user prompts written in Chinese and build zh-output LLM variants; the EN
+branches mirror them for English output. The CJK sanitize regexes in
+``lib.prompt_enhancer`` and the zh A14B templates in ``lib.official_pe_templates``
+are the same story.
+"""
 
 from __future__ import annotations
 

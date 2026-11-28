@@ -80,8 +80,8 @@ function postprocessIsEnglish(root) {
 function syncCopyButton(button, report, heading) {
     const english = reportIsEnglish(heading);
     const copied = button.dataset.copyState === "copied";
-    const label = copied ? (english ? "Copied" : "已复制") : (english ? "Copy" : "复制");
-    const title = english ? "Copy report" : "复制报告";
+    const label = copied ? "Copied" : "Copy";
+    const title = "Copy report";
     button.disabled = !report.dataset.hasReport;
     setText(button, label);
     if (button.title !== title) button.title = title;
@@ -249,9 +249,9 @@ function syncMultiPassLabels(root) {
     const modelLabel = root.querySelector("[data-mmx-refine-model-label]");
     const passesLabel = root.querySelector("[data-mmx-refine-passes-label]");
     const follow = root.querySelector('[data-path="global_refine.refine_model"] option[value=""]');
-    setText(modelLabel, english ? "Refine Model" : "二采模型");
-    setText(passesLabel, english ? "Passes" : "采样轮数");
-    setText(follow, english ? "Follow First Pass" : "跟随一采");
+    setText(modelLabel, "Refine Model");
+    setText(passesLabel, "Passes");
+    setText(follow, "Follow First Pass");
 }
 
 function injectMultiPassControls(root) {
@@ -266,16 +266,16 @@ function injectMultiPassControls(root) {
         modelField.className = "mmx-post-field";
         modelField.dataset.mmxRefineModelField = "";
         modelField.innerHTML = `
-          <span data-mmx-refine-model-label>二采模型</span>
+          <span data-mmx-refine-model-label>Refine Model</span>
           <select data-path="global_refine.refine_model">
-            <option value="">跟随一采</option>
+            <option value="">Follow First Pass</option>
           </select>`;
 
         const passesField = document.createElement("label");
         passesField.className = "mmx-post-field";
         passesField.dataset.mmxRefinePassesField = "";
         passesField.innerHTML = `
-          <span data-mmx-refine-passes-label>采样轮数</span>
+          <span data-mmx-refine-passes-label>Passes</span>
           <input type="number" min="1" max="9999" step="1" value="1" data-path="global_refine.passes">`;
 
         grid.prepend(modelField, passesField);
@@ -290,7 +290,7 @@ function injectMultiPassControls(root) {
         fetchCapabilities().then((caps) => {
             if (!modelSelect?.isConnected) return;
             const rows = Array.isArray(caps?.diffusion_models) ? caps.diffusion_models : [];
-            const markup = '<option value="">跟随一采</option>'
+            const markup = '<option value="">Follow First Pass</option>'
                 + rows.map((name) => {
                     const value = String(name);
                     const escaped = value
@@ -416,7 +416,7 @@ function syncResultSelector(root, { replay = false } = {}) {
 
     const english = String(root.querySelector('[data-result-tab="final"]')?.textContent || "")
         .toLowerCase().includes("final");
-    setText(state.label, english ? "Result" : "结果");
+    setText(state.label, "Result");
 
     if (replay) {
         const stored = record.variants.get(record.selected);
@@ -437,7 +437,7 @@ function enhanceResultsRoot(root) {
     ensureReportStyles();
     const label = document.createElement("span");
     label.className = "mmx-refine-result-label";
-    label.textContent = "结果";
+    label.textContent = "Result";
     label.hidden = true;
     const select = document.createElement("select");
     select.className = "mmx-refine-result-select";

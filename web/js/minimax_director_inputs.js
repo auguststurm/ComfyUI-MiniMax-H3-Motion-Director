@@ -244,11 +244,11 @@ function applyExternalLocks(director, mediaGroups, promptGroups, mode) {
         const group = Number(card.dataset.segmentIndex) + 1;
         if (media.has(group)) {
             card.classList.add("mmx-external-media-locked");
-            addBadge(card, "External Media · 外部素材");
+            addBadge(card, "External Media");
         }
         if (prompts.has(group)) {
             card.classList.add("mmx-external-prompt-locked");
-            addBadge(card, "External Prompt · 外部提示词", "mmx-external-prompt-badge");
+            addBadge(card, "External Prompt", "mmx-external-prompt-badge");
             card.querySelectorAll?.(".bd-batch-prompts textarea")?.forEach(disablePromptElement);
         }
     }
@@ -257,11 +257,11 @@ function applyExternalLocks(director, mediaGroups, promptGroups, mode) {
         const group = Number(card.dataset.shotIndex) + 1;
         if (media.has(group)) {
             card.classList.add("mmx-external-media-locked");
-            addBadge(card, "External Media · 外部素材");
+            addBadge(card, "External Media");
         }
         if (prompts.has(group)) {
             card.classList.add("mmx-external-prompt-locked");
-            addBadge(card, "External Prompt · 外部提示词", "mmx-external-prompt-badge");
+            addBadge(card, "External Prompt", "mmx-external-prompt-badge");
         }
     }
 
@@ -286,7 +286,7 @@ function syncBlockedSockets(node, director, desired, timeline, mode) {
                 node.disconnectInput?.(index);
             }
             input.type = internalPrompt ? DIRECTOR_PROMPT_BLOCKED_TYPE : "STRING";
-            if (internalPrompt) input.label = `${spec.name}  [Director 内已有提示词]`;
+            if (internalPrompt) input.label = `${spec.name}  [prompt already wired inside Director]`;
             continue;
         }
 
@@ -298,10 +298,10 @@ function syncBlockedSockets(node, director, desired, timeline, mode) {
 
         if (spec.kind === "image") {
             input.type = internalMedia ? DIRECTOR_IMAGE_BLOCKED_TYPE : "IMAGE";
-            if (internalMedia) input.label = `${spec.name}  [Director 内已有图片]`;
+            if (internalMedia) input.label = `${spec.name}  [image already wired inside Director]`;
         } else {
             input.type = internalMedia ? DIRECTOR_ASSETS_BLOCKED_TYPE : DIRECTOR_ASSETS_TYPE;
-            if (internalMedia) input.label = `${spec.name}  [Director 内已有素材]`;
+            if (internalMedia) input.label = `${spec.name}  [media already wired inside Director]`;
         }
     }
 

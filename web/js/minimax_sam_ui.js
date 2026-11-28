@@ -1,5 +1,5 @@
 import { app } from "../../scripts/app.js";
-import { getLocale, onLocaleChange } from "./minimax_i18n.js";
+import { onLocaleChange } from "./minimax_i18n.js";
 
 const ROOT_SELECTOR = ".mmx-postprocess";
 const SAM_SELECTOR = '[data-path="face_refine.sam_model"]';
@@ -8,13 +8,10 @@ let documentObserver = null;
 let stopLocaleSync = null;
 let scanScheduled = false;
 
-const TEXT = {
-    en: "No compatible SAM .pt model found. Put an Ultralytics SAM/SAM2 checkpoint in ComfyUI/models/sams.",
-    zh: "未找到兼容的 SAM .pt 模型。请将 Ultralytics SAM/SAM2 checkpoint 放入 ComfyUI/models/sams。",
-};
+const TEXT = "No compatible SAM .pt model found. Put an Ultralytics SAM/SAM2 checkpoint in ComfyUI/models/sams.";
 
 function language() {
-    return getLocale?.() === "en" ? "en" : "zh";
+    return "en"; // fixed; kept for call-site compatibility
 }
 
 function hasCompatibleModel(select) {
@@ -27,7 +24,7 @@ function render(select) {
     const ready = hasCompatibleModel(select);
     if (note.hidden !== ready) note.hidden = ready;
     note.classList.toggle("bad", !ready);
-    const text = ready ? "" : TEXT[language()];
+    const text = ready ? "" : TEXT;
     if (note.textContent !== text) note.textContent = text;
 }
 
