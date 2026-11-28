@@ -84,6 +84,40 @@ def _patched_extra_conds(self, **kwargs):
     return out
 
 
+def _function_source(fn, label):
+    try:
+        return inspect.getsource(fn)
+    except (OSError, TypeError) as exc:
+        raise RuntimeError("could not read %s: %s" % (label, exc)) from exc
+
+
+def _missing_payload_fields(cls):
+    """Return payload names the installed MiniMaxH3 build no longer produces.
+
+    Older ComfyUI builds assign ``cond_video_latents`` inside ``extra_conds``.
+    Current builds assign it in ``MiniMaxH3._cond_latents`` and merge that dict
+    from ``extra_conds``. Either location is compatible. A build that dropped
+    the field from both, or that no longer calls ``_cond_latents``, is not.
+    """
+    extra_source = _function_source(cls.extra_conds, "MiniMaxH3.extra_conds")
+    missing = [
+        name
+        for name in ("minimax_keyframes", "minimax_refs", "minimax_payload")
+        if name not in extra_source
+    ]
+    if "cond_video_latents" in extra_source:
+        return missing
+
+    cond_fn = getattr(cls, "_cond_latents", None)
+    cond_source = ""
+    calls_cond = "_cond_latents(" in extra_source and cond_fn is not None
+    if calls_cond:
+        cond_source = _function_source(cond_fn, "MiniMaxH3._cond_latents")
+    if "cond_video_latents" not in cond_source:
+        missing.append("cond_video_latents")
+    return missing
+
+
 def apply_patch():
     global _orig_extra_conds, _applied, _failure_reason
     if _applied:
@@ -103,14 +137,7 @@ def apply_patch():
             for p in sig.parameters.values()
         ):
             raise RuntimeError("MiniMaxH3.extra_conds no longer accepts **kwargs")
-        source = inspect.getsource(cls.extra_conds)
-        required = (
-            "minimax_keyframes",
-            "minimax_refs",
-            "minimax_payload",
-            "cond_video_latents",
-        )
-        missing = [name for name in required if name not in source]
+        missing = _missing_payload_fields(cls)
         if missing:
             raise RuntimeError(
                 "MiniMaxH3.extra_conds no longer contains expected fields: %s"
