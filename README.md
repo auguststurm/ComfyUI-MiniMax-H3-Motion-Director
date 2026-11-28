@@ -293,21 +293,81 @@ The repository exposes three Director-related nodes:
 | Node | Purpose |
 |---|---|
 | `MiniMax H3 Motion Director` | Main UI, execution, continuity, preview, post-processing, and results |
-| `MiniMax H3 Motion Director Inputs` | Dynamic Prompt / image / Assets inputs |
-| `MiniMax H3 Motion Director Assets` | Packages mode-specific media for an input group |
+| `MiniMax H3 Motion Director Inputs` | Director-shaped collector: one dynamic `*_prompt_N` / `image_N` / `*_assets_N` socket per Director group |
+| `MiniMax H3 Motion Director Assets` | Packs mode-specific media (IMAGE / AUDIO tensors) into one bundle for a single group's `*_assets_N` socket |
 
-External input shapes by standalone mode:
+They are wired in a fixed chain. `Director Inputs` is the middle node: its left side accepts the ordinary ComfyUI outputs of your graph (strings, images, audio), and its single `director_inputs` output plugs into the Director's `director_inputs` input socket. For media that needs packing, each `*_assets_N` socket on `Director Inputs` is fed by one `Director Assets` node, and it is that Assets node which connects directly to normal `IMAGE` / `AUDIO` sources.
 
 ```text
-T2V   prompt_N
+Load Image ──────────────► Director Assets ──► Director Inputs ──► Director
+Load Audio ─────────────────────(per group)──►  (one socket        (director_inputs
+Text Source ─────────────────────────────────►   per group)         input socket)
+```
+
+Two custom ComfyUI data types carry these links:
+
+- `MMX_MOTION_DIR_INPUTS` — the combined payload that flows from `Director Inputs` into the Director.
+- `MMX_MOTION_DIR_ASSETS` — the media bundle that flows from `Director Assets` into a `Director Inputs` assets socket.
+
+Both are link-only container types, so anything that is not a Director Inputs / Assets node (plain reroutes excepted) cannot be wired in between the chain links; the source nodes connect at the ends of the chain.
+
+### How the sockets appear
+
+You never add these sockets by hand, and the Inputs / Assets nodes have no fixed inputs of their own. A frontend extension watches the connected Director and mirrors it onto the helper nodes:
+
+- The Director's task mode decides the socket prefix (`T2V` → `text_*`, `I2V` → `image_*`, `FL2V` → `fl_*`, `R2V` → `ref_*`, `RV2V` → `rv_*`), and the number of timeline groups decides how many `N` copies appear.
+- `Director Inputs` gets one `*_prompt_N` (STRING) per group, plus a direct `image_N` (IMAGE) socket per group for I2V, plus one `*_assets_N` socket per group for FL2V / R2V / RV2V.
+- Each `Director Assets` node next to an `*_assets_N` socket then exposes that mode's media slots: `first_image` / `last_image` for FL2V, `image_1..9` + `video_1..3` + `audio_1..3` for R2V, and `image_1..9` + `audio_1..3` for RV2V.
+
+When the Director's mode or group count changes, the extension resyncs the mirrored sockets (and disconnects stale links) about once every 250 ms. Because the Director owns the shape, the Inputs node also carries a mode stamp; if you rewire it to a Director with a different task mode, the run stops with a clear mode-mismatch error instead of silently applying the wrong media.
+
+### How to build an external-input workflow
+
+1. Set up the Director as usual: pick the standalone task mode and shape the timeline so it has one group per shot you want to drive externally.
+2. Add one `MiniMax H3 Motion Director Inputs` node and connect its `director_inputs` output to the Director's `director_inputs` socket. Its input sockets then appear automatically, mirroring the Director's groups.
+3. For prompts, connect any node that outputs STRING into `*_prompt_N`. For I2V, connect an image source directly to `image_N`. For FL2V / R2V / RV2V media, add a `MiniMax H3 Motion Director Assets` node per group, connect your IMAGE / AUDIO sources to its slots, and run its `assets` output into that group's `*_assets_N` socket.
+4. Leave the corresponding prompt / image / reference media empty inside the Director UI for the groups you feed externally, then run the workflow. A group fed through `Director Inputs` follows the same per-group slot rules (image / video / audio indices) and the same prompt-reinforcement behavior as a group filled inside the Director UI.
+
+### External override rules
+
+External inputs override the matching Director UI fields group by group, with guards that keep the two sources from being blended:
+
+- A group's external prompt replaces that group's internal prompt; if the timeline still has an internal prompt for that group, the run stops and asks you to clear it first.
+- One group takes either the direct `image_N` input (I2V) or an `*_assets_N` bundle — never both.
+- An external Assets bundle replaces that group's internal media entirely; if the group still has internal media, the run stops and asks for it to be removed.
+- Director-global media (the I2V global start image; the R2V / RV2V Common References) is Director-owned. A group fed externally must not rely on it, so that reference indices stay unambiguous.
+- Every external image / audio is fingerprinted into the run identity, so changing an upstream node's output invalidates caching for the affected segments like any other input change.
+
+### External input shapes by standalone mode
+
+```text
+T2V   text_prompt_N
 I2V   image_prompt_N + image_N
-FL2V  fl_prompt_N + fl_assets_N
-R2V   ref_prompt_N + ref_assets_N
-RV2V  rv_prompt_N + rv_assets_N
+FL2V  fl_prompt_N + fl_assets_N   (first_image / last_image on Assets)
+R2V   ref_prompt_N + ref_assets_N (image_1..9, video_1..3, audio_1..3)
+RV2V  rv_prompt_N + rv_assets_N   (image_1..9, audio_1..3)
 V2V   Source Video is managed by Director
 ```
 
+Per-mode rules enforced at run time:
+
+- `T2V` — prompt-only; an Assets bundle connected to a T2V group is rejected.
+- `I2V` — the start image must use the direct `image_N` socket; I2V groups do not accept an Assets bundle.
+- `FL2V` — Assets accepts `image_1` (first frame) and `image_2` (last frame) only; either or both, no video / audio.
+- `R2V` — the full Picture / Video / Audio reference set via Assets, matching the in-UI reference limits.
+- `RV2V` — Assets accepts pictures and audio only; reference videos are rejected because the Director's own source video always occupies Video 1.
+- `V2V` — no external Assets bundle; the source video is Director-managed.
+
 Mixed v1 uses its native Director timeline/media UI rather than the external group system.
+
+### Why use these nodes
+
+- **Compose the graph the way you already work.** Prompt builders, image preprocessors, batch loaders, and audio graphs can feed segment prompts and references directly instead of round-tripping through files that you re-import into the Director UI by hand.
+- **Drive shot lists from upstream data.** Because one mirrored socket set exists per Director group, an upstream batch or list can populate several groups in one run.
+- **Keep media plumbing in the graph, results in the Director.** Continuity, segment management, post-processing, and export stay inside the Director; only the per-group inputs move out to ordinary ComfyUI nodes.
+- **Predictable handoff.** Override checks, mode matching, and asset-slot validation happen at run time, so a miswired external group fails with a specific message instead of quietly generating the wrong shot.
+
+If you only ever type prompts and upload media inside the Director UI, you do not need these nodes at all — the Director works fully standalone. `Director Inputs` / `Director Assets` exist for graphs that produce or transform prompts and media upstream and want to hand the result to the Director without manual copy-paste.
 
 ---
 
