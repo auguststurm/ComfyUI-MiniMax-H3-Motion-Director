@@ -1,4 +1,4 @@
-# MiniMax H3 Motion Director.  [English](README.md) | [简体中文](README_zh.md)
+# MiniMax H3 Motion Director. [English](README.md) | [简体中文](README_zh.md)
 
 ![Version](https://img.shields.io/badge/version-v1.2.0-2ea44f)
 ![License](https://img.shields.io/badge/license-GPL--3.0-blue)
@@ -6,7 +6,7 @@
 
 **One Director. From a single MiniMax H3 shot to a complete multi-segment video project.**
 
-Here is  tutorial, or you like to read the introduction first? / 下面连结是教学，或者你想先往下看看介绍?
+Here is tutorial, or you like to read the introduction first? / 下面连结是教学，或者你想先往下看看介绍?
 
 [English](docs/USER_GUIDE.md) | [简体中文](docs/USER_GUIDE_zh.md)
 
@@ -28,19 +28,19 @@ The screenshot above shows the native **Mixed** timeline: five segments using di
 
 ## What it does
 
-| Area | What Motion Director adds |
-|---|---|
-| **Standalone generation** | `T2V / I2V / FL2V / R2V / V2V / RV2V` |
-| **Mixed Mode** | Choose `T2V / I2V / FL2V / R2V / Source Video` independently for each segment |
-| **Selective Run** | Regenerate selected segments instead of rerunning the whole sequence |
+| Area                         | What Motion Director adds                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| **Standalone generation**    | `T2V / I2V / FL2V / R2V / V2V / RV2V`                                                            |
+| **Mixed Mode**               | Choose `T2V / I2V / FL2V / R2V / Source Video` independently for each segment                    |
+| **Selective Run**            | Regenerate selected segments instead of rerunning the whole sequence                             |
 | **Cross-segment continuity** | Motion Context, Context Frames, Latent Scale Lock, generated-audio continuation, Color Re-anchor |
-| **Segment Result reuse** | Reuse a decoded frame from an earlier Mixed segment as a later I2V / FL2V input |
-| **Source-video workflow** | Dedicated V2V / RV2V handling and Source Bridge for standalone source-video boundaries |
-| **Assets** | Common References plus a persistent Material Library for images, audio, video, and prompts |
-| **Sampling** | Built-in sampling or external ComfyUI `SAMPLER + SIGMAS` |
-| **Post-processing** | Global Refine, upscale, optional NVIDIA RTX VSR / Deblur, Face Refine |
-| **Preview & output** | Director Live Preview, Segment / Multi Segment / Final Result views, final video saving |
-| **ComfyUI integration** | External `Director Inputs / Director Assets`, plus `images / audio / fps` outputs |
+| **Segment Result reuse**     | Reuse a decoded frame from an earlier Mixed segment as a later I2V / FL2V input                  |
+| **Source-video workflow**    | Dedicated V2V / RV2V handling and Source Bridge for standalone source-video boundaries           |
+| **Assets**                   | Common References plus a persistent Material Library for images, audio, video, and prompts       |
+| **Sampling**                 | Built-in sampling or external ComfyUI `SAMPLER + SIGMAS`                                         |
+| **Post-processing**          | Global Refine, upscale, optional NVIDIA RTX VSR / Deblur, Face Refine                            |
+| **Preview & output**         | Director Live Preview, Segment / Multi Segment / Final Result views, final video saving          |
+| **ComfyUI integration**      | External `Director Inputs / Director Assets`, plus `images / audio / fps` outputs                |
 
 Motion Director is an `OUTPUT_NODE`, so it can run as the end of a workflow while still exposing its final frames, audio, and FPS to downstream ComfyUI nodes.
 
@@ -78,13 +78,13 @@ Each segment has its own mode, prompt, duration or source range, and legal media
 
 ### Mixed segment modes
 
-| Mixed segment mode | Runtime path | Main use |
-|---|---|---|
-| `T2V` | T2V | Text-driven shot |
-| `I2V` | I2V | Start from an uploaded image or earlier Segment Result |
-| `FL2V` | FL2V | Control first frame, last frame, or both |
-| `R2V` | R2V | Identity / scene / motion / voice references |
-| `Source Video` | V2V or RV2V | Use source motion, optionally with identity pictures |
+| Mixed segment mode | Runtime path | Main use                                               |
+| ------------------ | ------------ | ------------------------------------------------------ |
+| `T2V`              | T2V          | Text-driven shot                                       |
+| `I2V`              | I2V          | Start from an uploaded image or earlier Segment Result |
+| `FL2V`             | FL2V         | Control first frame, last frame, or both               |
+| `R2V`              | R2V          | Identity / scene / motion / voice references           |
+| `Source Video`     | V2V or RV2V  | Use source motion, optionally with identity pictures   |
 
 `Source Video` intentionally stays one Mixed mode:
 
@@ -136,14 +136,14 @@ This is one of the main reasons the Director exists: fixing Shot 3 should not au
 
 The same Director also supports six standalone MiniMax H3 task modes.
 
-| Mode | Main input | Typical use |
-|---|---|---|
-| `T2V` | Prompt | Text-driven multi-shot generation |
-| `I2V` | Prompt + start image | Animate a character or scene image |
-| `FL2V` | Prompt + first/last image | Explicit start/end visual control |
-| `R2V` | Prompt + multimodal references | Character, style, motion, scene, voice, or object references |
-| `V2V` | Source Video + Prompt | Regenerate visuals while keeping source motion/content structure |
-| `RV2V` | Source Video + Prompt + references | Source motion plus identity / audio references |
+| Mode   | Main input                         | Typical use                                                      |
+| ------ | ---------------------------------- | ---------------------------------------------------------------- |
+| `T2V`  | Prompt                             | Text-driven multi-shot generation                                |
+| `I2V`  | Prompt + start image               | Animate a character or scene image                               |
+| `FL2V` | Prompt + first/last image          | Explicit start/end visual control                                |
+| `R2V`  | Prompt + multimodal references     | Character, style, motion, scene, voice, or object references     |
+| `V2V`  | Source Video + Prompt              | Regenerate visuals while keeping source motion/content structure |
+| `RV2V` | Source Video + Prompt + references | Source motion plus identity / audio references                   |
 
 For R2V, each Assets group can contain up to:
 
@@ -260,11 +260,11 @@ The Final view also exposes video save options and a Director Report containing 
 
 Public node outputs remain simple:
 
-| Output | Type | Description |
-|---|---|---|
+| Output   | Type         | Description                  |
+| -------- | ------------ | ---------------------------- |
 | `images` | `IMAGE` list | Final generated video frames |
-| `audio` | `AUDIO` list | Matching final audio |
-| `fps` | `FLOAT` | Final frame rate |
+| `audio`  | `AUDIO` list | Matching final audio         |
+| `fps`    | `FLOAT`      | Final frame rate             |
 
 ---
 
@@ -290,10 +290,10 @@ MiniMax H3 Motion Director
 
 The repository exposes three Director-related nodes:
 
-| Node | Purpose |
-|---|---|
-| `MiniMax H3 Motion Director` | Main UI, execution, continuity, preview, post-processing, and results |
-| `MiniMax H3 Motion Director Inputs` | Director-shaped collector: one dynamic `*_prompt_N` / `image_N` / `*_assets_N` socket per Director group |
+| Node                                | Purpose                                                                                                    |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `MiniMax H3 Motion Director`        | Main UI, execution, continuity, preview, post-processing, and results                                      |
+| `MiniMax H3 Motion Director Inputs` | Director-shaped collector: one dynamic `*_prompt_N` / `image_N` / `*_assets_N` socket per Director group   |
 | `MiniMax H3 Motion Director Assets` | Packs mode-specific media (IMAGE / AUDIO tensors) into one bundle for a single group's `*_assets_N` socket |
 
 They are wired in a fixed chain. `Director Inputs` is the middle node: its left side accepts the ordinary ComfyUI outputs of your graph (strings, images, audio), and its single `director_inputs` output plugs into the Director's `director_inputs` input socket. For media that needs packing, each `*_assets_N` socket on `Director Inputs` is fed by one `Director Assets` node, and it is that Assets node which connects directly to normal `IMAGE` / `AUDIO` sources.
