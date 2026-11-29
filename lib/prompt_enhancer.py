@@ -1025,6 +1025,8 @@ async def list_llm_models(
                 return list(ZHIPU_FALLBACK_MODELS), None
             return models, None
     except Exception as exc:
+        # Network layer only; Zhipu falls back to static defaults, and other
+        # formats return the error string for the route to surface.
         if api_format == API_FORMAT_ZHIPU:
             return list(ZHIPU_FALLBACK_MODELS), None
         return [], f"{type(exc).__name__}: {exc}"

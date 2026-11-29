@@ -553,7 +553,7 @@ def execute_director_plan_core(
     pin_diagnostics: dict[int, str] = {}
     color_diagnostics: dict[int, str] = {}
     reference_diagnostics: dict[int, str] = {}
-    warning_messages: list[str] = []
+    warning_messages: list[str] = []  # single degrade choke point; emitted into report Warnings and flips Final to SUCCESS_WITH_WARNING
     global_refine_outcomes: dict[int, Any] = {}
     segment_stage_timings: dict[int, dict[str, float]] = {}
 

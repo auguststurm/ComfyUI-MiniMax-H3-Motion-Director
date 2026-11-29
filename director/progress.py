@@ -158,7 +158,7 @@ def report_director_progress(
         from comfy_execution.progress import get_progress_state
         get_progress_state().update_progress(key, overall_value, overall_max)
     except Exception:
-        pass
+        pass  # best-effort mirror into ComfyUI's native progress bar; the ws payload above already carried the state
     if phase == "finish":
         _RUN_STARTED.pop(key, None)
         _PHASE_STARTED.pop(key, None)

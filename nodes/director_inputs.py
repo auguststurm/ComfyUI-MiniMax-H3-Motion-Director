@@ -349,6 +349,8 @@ class MiniMaxH3MotionDirector(_BaseDirector):
                         ))
                 report_director_final_ready(unique_id, final_payload)
             except Exception as exc:
+                # C3: the generation result is preserved and the save failure is
+                # named in the report; it must not fail the whole node output.
                 outputs = (*outputs[:-1], outputs[-1] + (
                     "\n\n[Save Video]\nStatus: FAILED (generation result preserved)"
                     f"\nError: {exc}"

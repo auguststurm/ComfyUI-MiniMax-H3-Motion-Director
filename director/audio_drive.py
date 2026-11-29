@@ -396,7 +396,7 @@ def _context_span(conditioning: Any) -> int:
         from .refine_sampling import _context_span_from_conditioning
         return max(0, int(_context_span_from_conditioning(conditioning)))
     except Exception:
-        return 0
+        return 0  # span probe is advisory; Audio Drive still injects with the full latent
 
 
 def _video_pixel_frames(video: torch.Tensor) -> int:
@@ -405,7 +405,7 @@ def _video_pixel_frames(video: torch.Tensor) -> int:
         temporal = int(video.shape[2]) if video.ndim == 5 else int(video.unsqueeze(0).shape[2])
         return int(pixel_frames_for_latent_steps(temporal))
     except Exception:
-        return max(1, int(video.shape[2]) if video.ndim >= 3 else 1)
+        return max(1, int(video.shape[2]) if video.ndim >= 3 else 1)  # raw temporal length keeps the drive usable
 
 
 def _exact_roles(segment: Any) -> list[ActiveAudioRole]:

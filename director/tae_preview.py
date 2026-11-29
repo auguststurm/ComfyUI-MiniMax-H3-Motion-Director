@@ -255,6 +255,8 @@ def _latent2rgb_pil(video: torch.Tensor, temporal_index: int | None = None) -> I
         if isinstance(out, Image.Image):
             return out.convert("RGB")
     except Exception as exc:
+        # Latent2RGB is the terminal preview fallback (after TAE); when it fails
+        # there is no further decoder, so the frame is dropped from preview only.
         log.debug("Latent2RGB preview failed: %s", exc)
     return None
 

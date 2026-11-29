@@ -87,9 +87,9 @@ def _cleanup_stale_assembly_files(temp_dir: Path) -> None:
                 if path.stat().st_mtime < cutoff:
                     path.unlink()
             except OSError:
-                pass
+                pass  # one in-use temp file must not abort the stale sweep
     except OSError:
-        pass
+        pass  # unreadable/unwritable temp dir only costs disk space, never the run
 
 
 def _default_temp_dir() -> Path:
@@ -98,7 +98,7 @@ def _default_temp_dir() -> Path:
 
         return Path(folder_paths.get_temp_directory())
     except Exception:
-        return Path(tempfile.gettempdir())
+        return Path(tempfile.gettempdir())  # outside ComfyUI (tests/tools) still gets a writable assembly dir
 
 
 def _file_backed_output(

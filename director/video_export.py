@@ -124,6 +124,8 @@ def video_save_capabilities() -> dict[str, Any]:
         formats = list(Types.VideoContainer.as_input())
         codecs = list(Types.VideoCodec.as_input()) if hasattr(Types, "VideoCodec") else ["auto", "h264"]
     except Exception:
+        # older/newer comfy_api shapes fall back to the historical defaults so
+        # the Save Video dialog always renders with workable options
         formats, codecs = ["auto", "mp4"], ["auto", "h264"]
     return {"formats": formats, "codecs": codecs, "encodings": ["auto", "re-encode"], "crf": [0, 51]}
 
@@ -204,6 +206,7 @@ def save_final_video(record: FinalVideoRecord, raw_config: Any) -> dict[str, Any
                 metadata["prompt"] = record.prompt
             metadata = metadata or None
     except Exception:
+        # metadata is a nicety; a missing comfy.cli_args must not block the save
         metadata = dict(record.extra_pnginfo or {})
         if record.prompt is not None:
             metadata["prompt"] = record.prompt

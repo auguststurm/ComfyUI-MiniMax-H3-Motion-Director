@@ -205,6 +205,8 @@ class DirectorPreviewManager:
                 )
             except Exception as exc:
                 self.failed += 1
+                # A dead preview must never kill the worker loop; the run's
+                # progress and report channels stay independent of this queue.
                 log.debug("Preview encoder failure ignored: %s", exc)
             finally:
                 self.queue.task_done()

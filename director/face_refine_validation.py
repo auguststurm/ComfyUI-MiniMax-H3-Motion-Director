@@ -14,7 +14,7 @@ def compatible_sam_models() -> list[str]:
     try:
         values = folder_paths.get_filename_list("sams") or []
     except Exception:
-        values = []
+        values = []  # empty list renders an empty SAM dropdown; resolve_sam_model_path names the miss at run time
     return sorted(
         dict.fromkeys(
             str(value)

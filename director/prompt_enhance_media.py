@@ -79,7 +79,7 @@ def downscale_b64_jpeg(
         img.save(buf, format="JPEG", quality=quality, optimize=True)
         return base64.b64encode(buf.getvalue()).decode("ascii")
     except Exception:
-        return b64.split(",", 1)[-1] if b64.startswith("data:") else b64
+        return b64.split(",", 1)[-1] if b64.startswith("data:") else b64  # undecodable input passes through for the LLM to reject with a real error
 
 
 def prepare_llm_vision_images(

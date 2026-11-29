@@ -81,7 +81,7 @@ class MixedRunSelection(Set[int]):
                 self.plan,
             ) == "hit"
         except Exception:
-            return False
+            return False  # unreadable producer cache counts as a miss; selection re-runs the segment
 
     def _context_hit(self, producer_index: int, *, visual: bool, audio: bool) -> bool:
         if not self.node_id:
@@ -98,7 +98,7 @@ class MixedRunSelection(Set[int]):
                 self.node_id, producer, self.plan, settings=settings
             )
         except Exception:
-            return False
+            return False  # unreadable context caches count as a miss; the consumer regenerates context
         if visual and pixel is None and latent is None:
             return False
         if audio:
@@ -107,7 +107,7 @@ class MixedRunSelection(Set[int]):
                 if pixel is None or not audio_has_samples(pixel.audio):
                     return False
             except Exception:
-                return False
+                return False  # audio usability unknown means re-generate rather than reuse a broken handoff
         return True
 
     def _relation_cache_hit(self, producer_index: int, kinds: set[str]) -> bool:

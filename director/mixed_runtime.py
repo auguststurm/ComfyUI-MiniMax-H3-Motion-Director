@@ -61,11 +61,11 @@ def _load_matching_cache_any_node(producer, plan) -> torch.Tensor | None:
             try:
                 tensor = torch.load(tensor_path, map_location="cpu", weights_only=True)
             except Exception:
-                continue
+                continue  # unreadable candidate cache; keep scanning other node dirs
             if isinstance(tensor, torch.Tensor) and tensor.ndim == 4 and int(tensor.shape[0]) > 0:
                 return tensor
     except Exception:
-        return None
+        return None  # cache discovery is best-effort; a miss only costs a re-run
     return None
 
 

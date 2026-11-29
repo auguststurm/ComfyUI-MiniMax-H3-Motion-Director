@@ -244,7 +244,7 @@ def _parse_timeline_meta(timeline_data: str | None) -> dict:
         data = json.loads(timeline_data)
         return data if isinstance(data, dict) else {}
     except Exception:
-        return {}
+        return {}  # malformed external-group timeline meta; the strict parse in the plan path reports the real error
 
 
 def _run_selection_filter(timeline: dict, count: int) -> list[int]:

@@ -804,6 +804,8 @@ def apply_global_refine(
     except Exception as exc:
         log.warning("Global Refine failed; keeping first-pass result: %s", exc)
         timings["total"] = time.perf_counter() - stage_started
+        # Presample Deblur degrade is superseded here; the fatal Global Refine
+        # failure is what surfaces in Warnings.
         return GlobalRefineOutcome(
             samples=samples,
             status="FAILED",

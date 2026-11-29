@@ -186,4 +186,4 @@ def notify_prompt_enhanced(
             },
         )
     except Exception:
-        pass
+        pass  # best-effort UI notification; prompt enhancement already succeeded server-side

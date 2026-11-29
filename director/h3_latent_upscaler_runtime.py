@@ -357,7 +357,7 @@ def _checkpoint_path(model_name: str) -> str:
     try:
         paths = list(folder_paths.get_folder_paths(_MODEL_FOLDER) or [])
     except Exception:
-        paths = []
+        paths = []  # registration hiccups fall through to the models_dir rebuild below
     if not paths:
         models_dir = getattr(folder_paths, "models_dir", None)
         if not models_dir:
@@ -386,6 +386,8 @@ def list_h3_latent_models() -> list[str]:
     try:
         paths = list(folder_paths.get_folder_paths(_MODEL_FOLDER) or [])
     except Exception:
+        # listing failure degrades to the default folder so the dropdown still
+        # shows whatever is on disk instead of hiding the feature
         models_dir = getattr(folder_paths, "models_dir", None)
         paths = [os.path.join(models_dir, _MODEL_FOLDER)] if models_dir else []
     names: set[str] = set()

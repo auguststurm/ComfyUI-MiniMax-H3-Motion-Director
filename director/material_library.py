@@ -70,7 +70,7 @@ def _user_directory() -> Path:
             if value:
                 return Path(value)
         except Exception:
-            pass
+            pass  # getter probe; the attribute and cwd fallbacks below still resolve a user dir
     value = getattr(folder_paths, "user_directory", None)
     if value:
         return Path(value)

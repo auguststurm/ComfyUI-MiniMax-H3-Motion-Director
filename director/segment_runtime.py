@@ -255,7 +255,7 @@ def segment_passthrough_chunk(plan: DirectorPlan, seg) -> torch.Tensor | None:
         try:
             return source_passthrough_chunk(plan, seg)
         except Exception:
-            return None
+            return None  # passthrough is optional filler; the executor's missing-cache error names the real gap
 
     return None
 
