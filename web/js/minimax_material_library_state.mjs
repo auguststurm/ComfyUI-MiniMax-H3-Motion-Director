@@ -1,8 +1,9 @@
 // MiniMax H3 Motion Director — ephemeral per-mode Material Library selection state.
 
+import { makeSafeId } from "./minimax_upload_id.mjs";
+
 function occurrenceId() {
-    if (globalThis.crypto?.randomUUID) return `occ_${crypto.randomUUID()}`;
-    return `occ_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    return makeSafeId("occ_");
 }
 
 export function createMaterialLibraryState(mode = "") {

@@ -13,7 +13,7 @@ import folder_paths
 
 from ..lib.tensor_fingerprint import tensor_fingerprint
 from .audio_trim import audio_has_samples
-from .cache_path import cache_root
+from .cache_path import cache_root, prune_stale_node_cache_dirs
 from .context_identity import context_producer_fingerprint
 from .segment_cache import _write_via_temp
 
@@ -110,6 +110,13 @@ def save_motion_context_cache(
                 payload["audio_sample_rate"] = sample_rate
                 metadata["stored_audio_samples"] = stored_audio_samples
         _write_via_temp(dest, lambda path: torch.save(payload, path))
+        # C8 why: prune on write keeps output/minimax_motion_context_cache/
+        # bounded without a background sweeper; never touches this node's dir,
+        # so live multi-segment caches survive. Errors are non-fatal by design.
+        try:
+            prune_stale_node_cache_dirs(root.parent, active_node_id=node_id)
+        except OSError as prune_exc:
+            log.debug("Motion Context cache prune skipped: %s", prune_exc)
         return True
     except Exception as exc:
         log.warning(

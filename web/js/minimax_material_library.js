@@ -1,7 +1,7 @@
 // MiniMax H3 Motion Director — auto-loaded Material Library extension.
 
 import { app } from "../../scripts/app.js";
-import { mountMaterialLibrary } from "./minimax_material_library_modal.mjs?boot=mixed_global_library_v1";
+import { mountMaterialLibrary } from "./minimax_material_library_modal.mjs?boot=mmx_upload_abort_v2";
 
 function isDirectorNode(node) {
     const cls = node?.comfyClass || node?.type || "";
@@ -47,7 +47,15 @@ function scheduleMount(node) {
     if (!isDirectorNode(node) || node._mmxMaterialLibraryMountPending) return;
     node._mmxMaterialLibraryMountPending = true;
     let attempts = 0;
+    let rafId = 0;
     const tick = () => {
+        // A removed node must not keep the retry loop alive; onRemoved clears
+        // _mmxMaterialLibraryMountCancel to break the chain.
+        if (node._mmxMaterialLibraryMountCancel) {
+            node._mmxMaterialLibraryMountCancel = false;
+            node._mmxMaterialLibraryMountPending = false;
+            return;
+        }
         attempts += 1;
         const editor = node?._minimaxEditor;
         if (editor?.outputBarEl && editor?._directorModalController?.overlayLayer) {
@@ -59,9 +67,18 @@ function scheduleMount(node) {
             node._mmxMaterialLibraryMountPending = false;
             return;
         }
-        requestAnimationFrame(tick);
+        rafId = requestAnimationFrame(tick);
+        node._mmxMaterialLibraryMountRaf = rafId;
     };
-    requestAnimationFrame(tick);
+    rafId = requestAnimationFrame(tick);
+    node._mmxMaterialLibraryMountRaf = rafId;
+}
+
+function cancelPendingMount(node) {
+    if (!node?._mmxMaterialLibraryMountPending) return;
+    if (node._mmxMaterialLibraryMountRaf != null) cancelAnimationFrame(node._mmxMaterialLibraryMountRaf);
+    node._mmxMaterialLibraryMountRaf = null;
+    node._mmxMaterialLibraryMountPending = false;
 }
 
 function scanGraph() {
@@ -74,4 +91,16 @@ app.registerExtension({
     async setup() { scanGraph(); setTimeout(scanGraph, 500); },
     async nodeCreated(node) { scheduleMount(node); },
     async loadedGraphNode(node) { scheduleMount(node); },
+    async beforeRegisterNodeDef(nodeType, nodeData) {
+        const cls = nodeType?.comfyClass || nodeData?.name || "";
+        if (cls !== "MiniMaxH3MotionDirector" && cls !== "ComfyMiniMaxH3MotionDirector") return;
+        // Chained node-level onRemoved: cancels a pending scheduleMount retry
+        // loop when the node is deleted before its editor mounts. (ComfyUI's
+        // registerExtension has no extension-level onRemoved.)
+        const onRemoved = nodeType.prototype.onRemoved;
+        nodeType.prototype.onRemoved = function () {
+            cancelPendingMount(this);
+            return onRemoved?.apply(this, arguments);
+        };
+    },
 });

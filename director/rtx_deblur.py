@@ -196,7 +196,7 @@ def apply_rtx_deblur(
             p95_delta=_histogram_percentile(histogram, 0.95),
             max_delta=delta_max,
         )
-    except Exception as exc:
+    except Exception as exc:  # optional GPU sharpening; failure keeps pre-Deblur frames
         log.warning("RTX Deblur failed; keeping pre-Deblur frames: %s", exc)
         return RTXDeblurOutcome(
             images=images,

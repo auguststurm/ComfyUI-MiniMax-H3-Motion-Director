@@ -19,6 +19,13 @@ import folder_paths
 from aiohttp import web
 from server import PromptServer
 
+from .cache_path import (
+    MAX_CHUNK_BYTES,
+    MAX_TOTAL_CHUNKS,
+    MAX_UPLOAD_BYTES,
+    safe_upload_session_dir,
+    sweep_stale_upload_sessions,
+)
 from .face_refine_validation import compatible_sam_models
 from .material_library_routes import register_material_library_routes
 from .video_export import (
@@ -53,8 +60,10 @@ async def minimax_upload_video_chunk(request):
     if not upload_id or chunk_field is None:
         return web.Response(status=400, text="Missing upload_id or chunk.")
 
-    if ".." in upload_id or "/" in upload_id or "\\" in upload_id:
-        return web.Response(status=400, text="Invalid upload_id.")
+    try:
+        session_dir = safe_upload_session_dir(CHUNK_ROOT, upload_id)
+    except ValueError as exc:
+        return web.Response(status=400, text=str(exc))
 
     try:
         chunk_index = int(post.get("chunk_index", 0))
@@ -64,17 +73,50 @@ async def minimax_upload_video_chunk(request):
 
     if total_chunks < 1 or chunk_index < 0 or chunk_index >= total_chunks:
         return web.Response(status=400, text="Chunk index out of range.")
+    # C8 why: reject before creating session_dir so oversize requests never
+    # leave partial state on disk. HTTP 400 wording avoids "413"/"too large"
+    # so the client's formatUploadError keeps the named bound verbatim.
+    if total_chunks > MAX_TOTAL_CHUNKS:
+        return web.Response(
+            status=400,
+            text=(
+                "Total chunks exceeds server limit (512 chunks at 8 MiB = 4 GiB); "
+                f"observed {total_chunks}."
+            ),
+        )
 
-    session_dir = os.path.join(CHUNK_ROOT, upload_id)
     os.makedirs(session_dir, exist_ok=True)
+    # C8 why: sweep opportunistically on each write; no background task, and
+    # the active session is excluded inside the helper.
+    sweep_stale_upload_sessions(session_dir.parent, upload_id)
     part_path = os.path.join(session_dir, f"{chunk_index:06d}.part")
 
+    written = 0
     with open(part_path, "wb") as out:
         while True:
             block = chunk_field.file.read(1024 * 1024)
             if not block:
                 break
             out.write(block)
+            written += len(block)
+            if written > MAX_CHUNK_BYTES:
+                break
+    if written > MAX_CHUNK_BYTES:
+        # C8 why: aiohttp already buffered the body in memory; the on-disk
+        # .part is the authoritative cap check. Close + unlink keeps temp/.
+        # bounded when a client chunker regresses above 16 MiB.
+        try:
+            out.close()
+        except OSError:
+            pass
+        os.unlink(part_path)
+        return web.Response(
+            status=400,
+            text=(
+                "Chunk exceeds server limit (16 MiB); "
+                f"observed {written} bytes."
+            ),
+        )
 
     if chunk_index + 1 < total_chunks:
         return web.json_response({"status": "ok", "chunk_index": chunk_index})
@@ -92,13 +134,34 @@ async def minimax_upload_video_chunk(request):
                 break
 
     with open(out_path, "wb") as out:
+        total_written = 0
         for i in range(total_chunks):
             part = os.path.join(session_dir, f"{i:06d}.part")
             if not os.path.isfile(part):
                 shutil.rmtree(session_dir, ignore_errors=True)
                 return web.Response(status=400, text=f"Missing chunk {i}.")
             with open(part, "rb") as src:
-                shutil.copyfileobj(src, out)
+                copied = 0
+                while True:
+                    block = src.read(1024 * 1024)
+                    if not block:
+                        break
+                    out.write(block)
+                    copied += len(block)
+            total_written += copied
+            # C8 why: named 400 (never "413"/"body size") so the client shows
+            # the real 4 GiB bound instead of rewriting it to ComfyUI's limit.
+            if total_written > MAX_UPLOAD_BYTES:
+                out.close()
+                os.unlink(out_path)
+                shutil.rmtree(session_dir, ignore_errors=True)
+                return web.Response(
+                    status=400,
+                    text=(
+                        "Upload exceeds server limit (4 GiB); "
+                        f"observed {total_written} bytes."
+                    ),
+                )
 
     shutil.rmtree(session_dir, ignore_errors=True)
     log.info("MiniMax H3 Motion Director uploaded video to input/: %s", filename)

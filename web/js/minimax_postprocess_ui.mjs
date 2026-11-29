@@ -286,6 +286,8 @@ export class PostprocessConfigStore {
             }
         }
         if (notify) {
+            // Listener failures stay console-level: they are app-internal
+            // wiring errors, not user-triggered operations.
             try { this.onChange?.(this.get()); }
             catch (error) { console.warn("[MiniMax H3 Motion Director] postprocess onChange failed:", error); }
             this.listeners.forEach((listener) => {
@@ -559,6 +561,8 @@ export function mountPostprocessUI(container, store, { fetchApi, directorSize = 
         const ready = !!caps.dependencies?.nvidia_rtx_vsr;
         vsr.classList.toggle("bad", !ready);
         updateLocale(locale());
+        // Designed-silent: capability probe failures merely leave the
+        // capability chips in their "unknown" default rendering.
     }).catch(() => {});
     return { root, render, updateLocale, destroy: unsubscribe };
 }

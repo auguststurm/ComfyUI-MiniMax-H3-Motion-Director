@@ -3,7 +3,9 @@ import { onLocaleChange } from "./minimax_i18n.js";
 
 const ROOT_SELECTOR = ".mmx-postprocess";
 const SAM_SELECTOR = '[data-path="face_refine.sam_model"]';
-const boundSelects = new WeakSet();
+// select -> MutationObserver, so each per-select observer can be disconnected
+// when its select leaves the DOM or the last Director node is removed.
+const boundSelects = new Map();
 let documentObserver = null;
 let stopLocaleSync = null;
 let scanScheduled = false;
@@ -33,7 +35,7 @@ function bind(select) {
         if (select) render(select);
         return;
     }
-    boundSelects.add(select);
+    boundSelects.set(select, null);
 
     const note = document.createElement("div");
     note.className = "mmx-post-capability mmx-post-wide";
@@ -43,11 +45,26 @@ function bind(select) {
     if (typeof MutationObserver === "function") {
         const observer = new MutationObserver(() => render(select));
         observer.observe(select, { childList: true, subtree: true });
+        boundSelects.set(select, observer);
     }
     render(select);
 }
 
+function unbindAll() {
+    for (const [select, observer] of boundSelects.entries()) {
+        observer?.disconnect?.();
+        boundSelects.delete(select);
+    }
+}
+
 function scan() {
+    // Drop observers whose select left the DOM before binding fresh ones.
+    for (const [select, observer] of boundSelects.entries()) {
+        if (!select.isConnected) {
+            observer?.disconnect?.();
+            boundSelects.delete(select);
+        }
+    }
     document.querySelectorAll(ROOT_SELECTOR).forEach((root) => bind(root.querySelector(SAM_SELECTOR)));
 }
 
@@ -66,17 +83,64 @@ function ensureDocumentObserver() {
     documentObserver.observe(document.body, { childList: true, subtree: true });
 }
 
+function stopDocumentObserver() {
+    documentObserver?.disconnect?.();
+    documentObserver = null;
+}
+
 function refreshAll() {
     scan();
     document.querySelectorAll(SAM_SELECTOR).forEach(render);
 }
 
+function stopSamUi() {
+    // Symmetric teardown: everything startSamUi arms must be disarmed here so
+    // removing the last Director node leaves no document observers behind.
+    stopDocumentObserver();
+    unbindAll();
+    stopLocaleSync?.();
+    stopLocaleSync = null;
+}
+
+function startSamUi() {
+    ensureDocumentObserver();
+    if (!stopLocaleSync) stopLocaleSync = onLocaleChange(() => queueMicrotask(refreshAll));
+    scheduleScan();
+}
+
+// ComfyUI's registerExtension has no per-node removal callback, so Director
+// node lifetime is tracked here to stop/start the document singleton. Legacy
+// class parity mirrors minimax_timeline.js isDirectorNodeDef.
+const DIRECTOR_CLASSES = new Set(["MiniMaxH3MotionDirector", "ComfyMiniMaxH3MotionDirector"]);
+let trackedDirectorNodes = 0;
+
+function directorNodeEvent(nodeType, hook, onEnter) {
+    const previous = nodeType.prototype[hook];
+    nodeType.prototype[hook] = function () {
+        const result = previous?.apply(this, arguments);
+        onEnter.call(this);
+        return result;
+    };
+}
+
 app.registerExtension({
     name: "MiniMaxH3.MotionDirector.SAMUI",
     setup() {
-        ensureDocumentObserver();
-        if (!stopLocaleSync) stopLocaleSync = onLocaleChange(() => queueMicrotask(refreshAll));
-        scheduleScan();
+        startSamUi();
+    },
+    beforeRegisterNodeDef(nodeType, nodeData) {
+        if (!DIRECTOR_CLASSES.has(nodeType?.comfyClass || nodeData?.name || "")) return;
+        const enter = function () {
+            if (trackedDirectorNodes === 0) startSamUi();
+            trackedDirectorNodes += 1;
+        };
+        const leave = function () {
+            trackedDirectorNodes = Math.max(0, trackedDirectorNodes - 1);
+            if (trackedDirectorNodes === 0) stopSamUi();
+        };
+        directorNodeEvent(nodeType, "onNodeCreated", enter);
+        directorNodeEvent(nodeType, "onConfigure", enter);
+        directorNodeEvent(nodeType, "onRemoved", leave);
     },
     nodeCreated() {
         scheduleScan();

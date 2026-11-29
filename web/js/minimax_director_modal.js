@@ -78,6 +78,11 @@ function ensureStyles() {
 .mmx-director-page-content>.bd-wrap{width:100%;max-width:none}
 .mmx-director-overlay-layer{position:absolute;inset:44px 0 0;z-index:150;pointer-events:none;overflow:visible}
 .mmx-director-overlay-layer>*{pointer-events:auto}
+.mmx-op-status{flex:0 0 auto;display:flex;align-items:center;gap:8px;min-height:0;padding:5px 10px;box-sizing:border-box;border-bottom:1px solid #4a3030;background:#241416;color:#f88;font-size:11px;line-height:1.35}
+.mmx-op-status[hidden]{display:none!important}
+.mmx-op-status-message{flex:1 1 auto;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
+.mmx-op-status-dismiss{flex:0 0 auto;width:20px;height:20px;padding:0;border:1px solid #5a3a3a;border-radius:4px;background:transparent;color:#f88;font-size:13px;line-height:18px;cursor:pointer;box-sizing:border-box}
+.mmx-op-status-dismiss:hover,.mmx-op-status-dismiss:focus-visible{border-color:#f88;color:#fff;background:#3a1e20;outline:none}
 `;
     document.head.appendChild(style);
 }
@@ -182,7 +187,27 @@ export function createDirectorModal({
     actions.className = "mmx-director-page-actions";
     actions.appendChild(closeButton);
     header.append(title, navigation, actions);
-    shell.append(header, pageStack, overlayLayer);
+
+    const opStatus = document.createElement("div");
+    opStatus.className = "mmx-op-status";
+    opStatus.hidden = true;
+    opStatus.setAttribute("role", "status");
+    opStatus.setAttribute("aria-live", "polite");
+    const opStatusMessage = document.createElement("span");
+    opStatusMessage.className = "mmx-op-status-message";
+    const opStatusDismiss = document.createElement("button");
+    opStatusDismiss.type = "button";
+    opStatusDismiss.className = "mmx-op-status-dismiss";
+    opStatusDismiss.textContent = "×";
+    opStatusDismiss.setAttribute("aria-label", "Dismiss error");
+    const dismissOperationError = () => {
+        opStatus.hidden = true;
+        opStatusMessage.textContent = "";
+    };
+    opStatusDismiss.addEventListener("click", dismissOperationError);
+    opStatus.append(opStatusMessage, opStatusDismiss);
+
+    shell.append(header, opStatus, pageStack, overlayLayer);
     overlay.appendChild(shell);
     document.body.appendChild(overlay);
 
@@ -223,6 +248,14 @@ export function createDirectorModal({
         console.error(`[MiniMax H3 Motion Director] modal ${phase} failed:`, error);
     };
 
+    const setOperationError = (message) => {
+        if (destroyed) return;
+        opStatusMessage.textContent = String(message || "Unknown error");
+        opStatus.hidden = false;
+    };
+
+    const clearOperationError = () => dismissOperationError();
+
     const api = {
         launcher,
         openButton,
@@ -237,6 +270,9 @@ export function createDirectorModal({
         overlayLayer,
         closeButton,
         keyHandler: null,
+        opStatus,
+        setOperationError,
+        clearOperationError,
         get isOpen() { return isOpen; },
         get currentPage() { return currentPage; },
         updateLocale,
@@ -266,6 +302,7 @@ export function createDirectorModal({
                 activeDirectorModal.close({ restoreFocus: false });
             }
             activeDirectorModal = api;
+            globalThis.__MMX_ACTIVE_DIRECTOR_MODAL__ = api;
             restoreFocusEl = document.activeElement;
             isOpen = true;
             overlay.hidden = false;
@@ -290,7 +327,12 @@ export function createDirectorModal({
             overlay.hidden = true;
             overlay.setAttribute("aria-hidden", "true");
             shell.setAttribute("aria-modal", "false");
-            if (activeDirectorModal === api) activeDirectorModal = null;
+            if (activeDirectorModal === api) {
+                activeDirectorModal = null;
+                if (globalThis.__MMX_ACTIVE_DIRECTOR_MODAL__ === api) {
+                    globalThis.__MMX_ACTIVE_DIRECTOR_MODAL__ = null;
+                }
+            }
             try {
                 onClose?.();
             } catch (error) {
@@ -306,7 +348,12 @@ export function createDirectorModal({
             if (destroyed) return;
             if (isOpen) api.close({ restoreFocus: false });
             destroyed = true;
-            if (activeDirectorModal === api) activeDirectorModal = null;
+            if (activeDirectorModal === api) {
+                activeDirectorModal = null;
+                if (globalThis.__MMX_ACTIVE_DIRECTOR_MODAL__ === api) {
+                    globalThis.__MMX_ACTIVE_DIRECTOR_MODAL__ = null;
+                }
+            }
             if (resizeRaf != null) cancelAnimationFrame(resizeRaf);
             window.removeEventListener("keydown", api.keyHandler, true);
             window.removeEventListener("resize", scheduleResize);
@@ -403,4 +450,14 @@ export function destroyDirectorModalForHost(launcherHost) {
 
 export function getDirectorModalForHost(launcherHost) {
     return launcherHost ? directorModalByHost.get(launcherHost) || null : null;
+}
+
+// Cross-module escape hatch for editors that hold no modal reference of their
+// own. The globalThis mirror keeps the reference valid even if this module ends
+// up instantiated more than once under differing ?boot= cache tokens.
+export function getActiveDirectorModal() {
+    if (activeDirectorModal?.isOpen) return activeDirectorModal;
+    const mirrored = globalThis.__MMX_ACTIVE_DIRECTOR_MODAL__ || null;
+    if (mirrored?.isOpen) return mirrored;
+    return null;
 }

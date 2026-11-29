@@ -12,8 +12,8 @@ import {
     faceRefineSummary,
     globalRefineSummary,
     mountPostprocessUI,
-} from "./minimax_postprocess_ui.mjs?boot=postprocess_output_v9";
-import { mountOutputUI } from "./minimax_output_ui.mjs?boot=live_results_v2";
+} from "./minimax_postprocess_ui.mjs?boot=postprocess_output_v10";
+import { mountOutputUI } from "./minimax_output_ui.mjs?boot=live_results_v3";
 import { resolveExternalGroupTerminal } from "./minimax_external_groups.mjs";
 import {
     CUSTOM_ASPECT_RATIO,
@@ -150,7 +150,8 @@ import {
     destroyDirectorModalForHost,
     DIRECTOR_LAUNCHER_HEIGHT,
     getDirectorModalForHost,
-} from "./minimax_director_modal.js?boot=live_results_v1";
+} from "./minimax_director_modal.js?boot=live_results_v2";
+import { reportOperationError } from "./minimax_error_report.mjs";
 import {
     contextLinkMode,
     ensureTimelineContextLinks,
@@ -164,7 +165,8 @@ import {
     mountMixedUI,
     syncMixedGlobalsFromWidgets,
 } from "./minimax_mixed_ui.mjs?boot=mixed_issue16_v2";
-import { normalizeMixedTimeline } from "./minimax_mixed_state.mjs?boot=mixed_native_v6";
+import { makeSafeId } from "./minimax_upload_id.mjs";
+import { normalizeMixedTimeline } from "./minimax_mixed_state.mjs?boot=mixed_native_v9";
 
 const RULER_H = 24;
 const SEG_LABEL_H = 20;
@@ -926,6 +928,7 @@ function cloneDirectorWidgetValue(value) {
     try {
         return JSON.parse(JSON.stringify(value));
     } catch {
+        // Cosmetic probe: clone is an optimization; a raw reference is safe.
         return null;
     }
 }
@@ -1762,12 +1765,12 @@ function coerceTimelineFps(value, fallback = 24) {
     return Math.round(clamp(fps, 1, 240) * 100) / 100;
 }
 
-async function uploadToInput(file) {
+async function uploadToInput(file, signal) {
     const body = new FormData();
     body.append("image", file);
     body.append("type", "input");
     body.append("overwrite", "true");
-    const resp = await api.fetchApi("/upload/image", { method: "POST", body });
+    const resp = await api.fetchApi("/upload/image", { method: "POST", body, signal });
     if (!resp.ok) {
         const text = await resp.text();
         throw new Error(text || `Upload failed (${resp.status})`);
@@ -1775,8 +1778,8 @@ async function uploadToInput(file) {
     return resp.json();
 }
 
-async function uploadVideoChunked(file, onProgress) {
-    const uploadId = crypto.randomUUID();
+async function uploadVideoChunked(file, onProgress, signal) {
+    const uploadId = makeSafeId();
     const totalChunks = Math.ceil(file.size / MINIMAX_CHUNK_SIZE);
     for (let i = 0; i < totalChunks; i++) {
         const start = i * MINIMAX_CHUNK_SIZE;
@@ -1787,7 +1790,7 @@ async function uploadVideoChunked(file, onProgress) {
         body.append("total_chunks", String(totalChunks));
         body.append("filename", file.name);
         body.append("chunk", file.slice(start, end), `${file.name}.part`);
-        const resp = await api.fetchApi("/minimax/motion-director/upload_chunk", { method: "POST", body });
+        const resp = await api.fetchApi("/minimax/motion-director/upload_chunk", { method: "POST", body, signal });
         if (!resp.ok) {
             const text = await resp.text();
             throw new Error(text || t("upload.chunkFailed", { status: resp.status }));
@@ -1799,15 +1802,15 @@ async function uploadVideoChunked(file, onProgress) {
     throw new Error(t("upload.chunkIncomplete"));
 }
 
-async function uploadToInputSmart(file, onProgress) {
+async function uploadToInputSmart(file, onProgress, signal) {
     if (file.size <= COMFY_UPLOAD_SOFT_LIMIT) {
         try {
-            return await uploadToInput(file);
+            return await uploadToInput(file, signal);
         } catch (err) {
             if (!isUploadSizeError(err)) throw err;
         }
     }
-    return uploadVideoChunked(file, onProgress);
+    return uploadVideoChunked(file, onProgress, signal);
 }
 
 function videoRelativePath(upload) {
@@ -2262,6 +2265,8 @@ function parseTimeline(raw, totalFrames, fps) {
         data.totalFrames = data.totalFrames || data.video.sourceFrameCount || data.video.frameMap?.length || total;
         return data;
     } catch {
+        // Cosmetic probe: metadata extraction is optional; the base timeline
+        // remains fully usable without the video block.
         return base;
     }
 }
@@ -2285,6 +2290,9 @@ class MiniMaxH3MotionDirectorEditor {
         this._isHovering = false;
         this._thumbCache = new Map();
         this._thumbPending = new Set();
+        // In-flight upload AbortControllers; destroy() aborts them all and a
+        // fresh controller is allocated per upload, never reused across runs.
+        this._activeUploadControllers = new Set();
         this._seekChain = Promise.resolve();
         this._legacyFrames = [];
         this._storageWidth = 0;
@@ -3695,6 +3703,9 @@ class MiniMaxH3MotionDirectorEditor {
     destroy() {
         if (this._destroyed) return;
         this._destroyed = true;
+        // Abort any in-flight chunked/direct uploads tied to this editor.
+        for (const controller of this._activeUploadControllers || []) controller.abort();
+        this._activeUploadControllers = new Set();
         clearTimeout(this._syncTimer);
         clearTimeout(this._settleRenderTimer);
         clearTimeout(this._settleRenderLateTimer);
@@ -5134,6 +5145,9 @@ class MiniMaxH3MotionDirectorEditor {
             slotEl.textContent = status;
         }
         if (nameEl) nameEl.textContent = status;
+        // Fresh controller per upload, tracked for editor destroy abort.
+        const abortController = new AbortController();
+        this._activeUploadControllers.add(abortController);
         try {
             const uploaded = await uploadToInputSmart(file, (frac, cur, total) => {
                 const pct = Math.round(frac * 100);
@@ -5143,7 +5157,7 @@ class MiniMaxH3MotionDirectorEditor {
                         mode, name: file.name, cur, total, pct,
                     });
                 }
-            });
+            }, abortController.signal);
             const relPath = videoRelativePath(uploaded);
             const prep = await this._prepareVideoFrames({
                 fileName: file.name,
@@ -5160,6 +5174,8 @@ class MiniMaxH3MotionDirectorEditor {
             console.error("[MiniMax H3 Motion Director] reference video load failed:", err);
             if (nameEl) nameEl.textContent = t("upload.refVideoFailed", { err: formatUploadError(err) });
             this.renderRefVideoSlot();
+        } finally {
+            this._activeUploadControllers?.delete(abortController);
         }
     }
 
@@ -6658,6 +6674,8 @@ class MiniMaxH3MotionDirectorEditor {
             try {
                 v.currentTime = target;
             } catch {
+                // Silent by design: unseekable metadata still resolves the
+                // wait so preview loading never stalls.
                 onSeeked();
                 return;
             }
@@ -7120,6 +7138,9 @@ class MiniMaxH3MotionDirectorEditor {
         const btn = this.root.querySelector('[data-a="video-append"]');
         if (btn) { btn.disabled = true; btn.textContent = t("common.uploading"); }
         this.videoNameEl.textContent = t("upload.appendProgress", { name: file.name });
+        // Fresh controller per upload, tracked for editor destroy abort.
+        const abortController = new AbortController();
+        this._activeUploadControllers.add(abortController);
         try {
             const uploaded = await uploadToInputSmart(file, (frac, cur, total) => {
                 const pct = Math.round(frac * 100);
@@ -7127,7 +7148,7 @@ class MiniMaxH3MotionDirectorEditor {
                 this.videoNameEl.textContent = t("upload.appendChunk", {
                     mode, name: file.name, cur, total, pct,
                 });
-            });
+            }, abortController.signal);
             const relPath = videoRelativePath(uploaded);
             await this._applyAppendedVideo({
                 fileName: file.name,
@@ -7141,6 +7162,7 @@ class MiniMaxH3MotionDirectorEditor {
             this.videoNameEl.textContent = t("upload.appendFailed", { err: formatUploadError(err) });
             this.updateVideoNameLabel();
         } finally {
+            this._activeUploadControllers?.delete(abortController);
             if (btn) {
                 btn.disabled = false;
                 btn.textContent = t("toolbar.appendVideo");
@@ -7152,15 +7174,18 @@ class MiniMaxH3MotionDirectorEditor {
         const btn = this.root.querySelector('[data-a="video"]');
         if (btn) { btn.disabled = true; btn.textContent = t("common.uploading"); }
         this.videoNameEl.textContent = t("upload.inProgress", { name: file.name });
+        this._resetTimelineForReplaceUpload();
+        // Fresh controller per upload, tracked for editor destroy abort.
+        const abortController = new AbortController();
+        this._activeUploadControllers.add(abortController);
         try {
-            this._resetTimelineForReplaceUpload();
             const uploaded = await uploadToInputSmart(file, (frac, cur, total) => {
                 const pct = Math.round(frac * 100);
                 const mode = file.size > COMFY_UPLOAD_SOFT_LIMIT ? t("upload.chunkMode") : t("upload.mode");
                 this.videoNameEl.textContent = t("upload.loadChunk", {
                     mode, name: file.name, cur, total, pct,
                 });
-            });
+            }, abortController.signal);
             const relPath = videoRelativePath(uploaded);
             await this._applyLoadedVideo({
                 fileName: file.name,
@@ -7174,6 +7199,7 @@ class MiniMaxH3MotionDirectorEditor {
             this.videoNameEl.textContent = t("upload.loadFailed", { err: formatUploadError(err) });
             this._resetTimelineForReplaceUpload();
         } finally {
+            this._activeUploadControllers?.delete(abortController);
             if (btn) {
                 btn.disabled = false;
                 btn.textContent = t("toolbar.uploadVideo");
@@ -9722,7 +9748,7 @@ class MiniMaxH3MotionDirectorEditor {
             this.renderRefAudioSlots();
         } catch (err) {
             console.error("[MiniMax H3 Motion Director] ref audio upload failed:", err);
-            alert(t("upload.refAudioFailed", { err: err?.message || err }));
+            reportOperationError(this, t("upload.refAudioFailed", { err: err?.message || err }), err);
         }
     }
 

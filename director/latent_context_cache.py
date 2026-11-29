@@ -11,7 +11,7 @@ import torch
 
 import folder_paths
 
-from .cache_path import cache_root
+from .cache_path import cache_root, prune_stale_node_cache_dirs
 from .context_cache import context_fingerprint
 from .segment_cache import _write_via_temp
 
@@ -224,6 +224,13 @@ def save_latent_context_cache(
         }
         destination = root / _cache_filename(slot, selected_variant)
         _write_via_temp(destination, lambda path: torch.save(payload, path))
+        # C8 why: prune on write bounds output/minimax_motion_context_cache/
+        # (shared with context_cache.py) without a background sweeper; this
+        # node's dir and all its variant slots are never evicted.
+        try:
+            prune_stale_node_cache_dirs(root.parent, active_node_id=node_id)
+        except OSError as prune_exc:
+            log.debug("AV latent cache prune skipped: %s", prune_exc)
         return True
     except Exception as exc:
         log.warning(

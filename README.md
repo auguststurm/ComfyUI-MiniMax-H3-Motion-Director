@@ -427,6 +427,13 @@ If a feature is optional, the Director is designed to keep the usable earlier re
 
 > Do not load the standalone `ComfyUI-H3-Motion-Context` alongside this project. Motion Context compatibility is integrated into Motion Director.
 
+### Hardening notes (error surface, upload and cache bounds)
+
+- **Error reporting.** Backend gates and HTTP edges return typed errors that name the failing input; optional-stage failures (Face Refine, RTX Deblur) degrade into the run report's `[Warnings]` section with `Final: Status: SUCCESS_WITH_WARNING` while keeping the earlier good result. Frontend async failures (upload, probe, save) appear in a dismissible banner at the top of the Director modal on every tab via `reportOperationError`; intentional cancellation is silent. Generation run progress on the `live` tab stays dedicated to runs and is never clobbered by these errors.
+- **Upload and cache bounds.** All three upload routes enforce server caps — chunks of at most 16 MiB, at most 512 chunks (4 GiB) per upload, 128 MiB for direct Material Library multipart uploads — and reject oversized requests with named HTTP 400 errors before disk state accumulates. Abandoned upload sessions self-clean after one hour; the `output/minimax_motion_context_cache/` and `output/minimax_seg_cache/` directories keep at most 20 per-node folders for 7 days while the active node's caches are never evicted.
+- **LAN.** Plain-HTTP LAN access (`python main.py --listen 0.0.0.0`, then `http://<lan-ip>:8188`) is supported end to end: upload IDs are generated dot-free (`[A-Za-z0-9_-]` only, no reliance on `crypto.randomUUID`) and validated server-side, and all frontend requests use relative `api.fetchApi` paths.
+- **Tests.** Local suites: `pytest tests/` (Python, needs only `pytest` and `aiohttp`) and `npm --prefix web/js test` (Node 22+, no runtime dependencies). CI runs both on every push and pull request.
+
 ---
 
 ## Mixed v1 notes

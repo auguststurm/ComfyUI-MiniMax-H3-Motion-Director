@@ -8,15 +8,20 @@ import {
     normalizeMixedTimeline,
     referencedDependents,
     validateMixedReferences,
-} from "./minimax_mixed_state.mjs?boot=mixed_native_v6";
+} from "./minimax_mixed_state.mjs?boot=mixed_native_v9";
 import { inputRelativePath, materializeMaterial } from "./minimax_material_library_api.mjs";
+import { makeSafeId } from "./minimax_upload_id.mjs";
 import { pickMixedMaterial } from "./minimax_mixed_material_picker.mjs";
+import { reportOperationError } from "./minimax_error_report.mjs";
 import { mt, onMixedLocaleChange } from "./minimax_mixed_i18n.mjs";
-import { renderMixedNativeModeCard } from "./minimax_mixed_native_inputs.mjs?boot=mixed_native_v6";
+import { renderMixedNativeModeCard } from "./minimax_mixed_native_inputs.mjs?boot=mixed_native_v9";
 
 const STYLE_ID = "mmx-mixed-mode-integrated-styles";
 const CHUNK_BYTES = 8 * 1024 * 1024;
 const CHUNK_THRESHOLD = 80 * 1024 * 1024;
+// In-flight upload controllers for one mounted Mixed UI instance. The module
+// level helpers below operate on the active instance's set.
+let activeUploadControllers = new Set();
 
 function ensureStyles() {
     if (document.getElementById(STYLE_ID)) return;
@@ -41,8 +46,7 @@ function clone(value) {
 }
 
 function uid() {
-    if (globalThis.crypto?.randomUUID) return `seg_${crypto.randomUUID()}`;
-    return `seg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+    return makeSafeId("seg_");
 }
 
 function setI18n(element, key, vars = {}) {
@@ -87,18 +91,18 @@ async function responseText(resp) {
     try { return await resp.text(); } catch { return `HTTP ${resp.status}`; }
 }
 
-async function uploadSmall(file) {
+async function uploadSmall(file, signal) {
     const body = new FormData();
     body.append("image", file);
     body.append("type", "input");
     body.append("overwrite", "false");
-    const resp = await api.fetchApi("/upload/image", { method: "POST", body });
+    const resp = await api.fetchApi("/upload/image", { method: "POST", body, signal });
     if (!resp.ok) throw new Error((await responseText(resp)) || `Upload failed (${resp.status})`);
     return resp.json();
 }
 
-async function uploadChunked(file, onProgress) {
-    const uploadId = globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random()}`;
+async function uploadChunked(file, onProgress, signal) {
+    const uploadId = makeSafeId();
     const total = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
     let result = null;
     for (let i = 0; i < total; i += 1) {
@@ -110,23 +114,30 @@ async function uploadChunked(file, onProgress) {
         body.append("chunk_index", String(i));
         body.append("total_chunks", String(total));
         body.append("chunk", file.slice(start, end), `${file.name}.${i}.part`);
-        const resp = await api.fetchApi("/minimax/motion-director/upload_chunk", { method: "POST", body });
-        if (!resp.ok) throw new Error((await responseText(resp)) || `Chunk upload failed (${resp.status})`);
-        result = await resp.json();
+        try {
+            const resp = await api.fetchApi("/minimax/motion-director/upload_chunk", { method: "POST", body, signal });
+            if (!resp.ok) throw new Error((await responseText(resp)) || `Chunk upload failed (${resp.status})`);
+            result = await resp.json();
+        } catch (error) {
+            // A user abort must surface as AbortError for Phase 3's silent
+            // path; real failures name the failing chunk for LAN resume.
+            if (error?.name === "AbortError") throw error;
+            throw new Error(`chunk ${i + 1}/${total}: ${error?.message || error}`);
+        }
         onProgress?.((i + 1) / total);
     }
     return result;
 }
 
-async function uploadInput(file, { onProgress } = {}) {
+async function uploadInput(file, { onProgress, signal } = {}) {
     if (file.size > CHUNK_THRESHOLD && /^video\//i.test(file.type || "")) {
-        return uploadChunked(file, onProgress);
+        return uploadChunked(file, onProgress, signal);
     }
     try {
-        return await uploadSmall(file);
+        return await uploadSmall(file, signal);
     } catch (error) {
         if (/too large|413|request entity/i.test(String(error?.message || error)) && /^video\//i.test(file.type || "")) {
-            return uploadChunked(file, onProgress);
+            return uploadChunked(file, onProgress, signal);
         }
         throw error;
     }
@@ -258,7 +269,8 @@ export function parseOrCreateMixedTimeline(editor) {
             return normalizeMixedTimeline(parsed, { idFactory: uid });
         }
     } catch {
-        // fall through to a fresh Mixed workspace
+        // Designed-silent: a malformed saved timeline must not block editor
+        // boot; a fresh Mixed workspace is created instead.
     }
     return createDefaultMixedTimeline(editor);
 }
@@ -326,18 +338,26 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
         const file = await chooseFile(accept);
         if (!file) return null;
         status(mt("mixed.uploading", { name: file.name }));
-        const uploaded = await uploadInput(file, {
-            onProgress: (ratio) => status(mt("mixed.uploadingProgress", {
-                name: file.name,
-                percent: Math.round(ratio * 100),
-            })),
-        });
-        const path = relativePath(uploaded);
-        if (!path) throw new Error("Uploaded file did not return a ComfyUI input path.");
-        const base = descriptorBase(uploaded, file.name);
-        if (kind === "image") return { ...base, imageFile: path };
-        if (kind === "audio") return { ...base, audioFile: path };
-        return { ...base, videoFile: path };
+        // Fresh controller per upload, tracked for editor teardown abort.
+        const abortController = new AbortController();
+        activeUploadControllers.add(abortController);
+        try {
+            const uploaded = await uploadInput(file, {
+                onProgress: (ratio) => status(mt("mixed.uploadingProgress", {
+                    name: file.name,
+                    percent: Math.round(ratio * 100),
+                })),
+                signal: abortController.signal,
+            });
+            const path = relativePath(uploaded);
+            if (!path) throw new Error("Uploaded file did not return a ComfyUI input path.");
+            const base = descriptorBase(uploaded, file.name);
+            if (kind === "image") return { ...base, imageFile: path };
+            if (kind === "audio") return { ...base, audioFile: path };
+            return { ...base, videoFile: path };
+        } finally {
+            activeUploadControllers.delete(abortController);
+        }
     }
 
     async function libraryDescriptor(kind) {
@@ -435,7 +455,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                     removeResultRefs(seg, role);
                 });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         });
         appendActionButton(head, "mixed.library", `library-${role}`, async () => {
             try {
@@ -446,7 +466,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                     removeResultRefs(seg, role);
                 });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         });
         appendActionButton(head, "mixed.segmentResult", `segment-${role}`, () => {
             if (selectedIndex <= 0) return;
@@ -494,7 +514,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                 if (!descriptor) return;
                 mutate(() => { seg.inputs[key] = setDescriptorIndex([...(seg.inputs[key] || []), descriptor]); });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         }, { disabled: identityTotal(seg) >= 9 });
         appendActionButton(head, "mixed.library", "library-image", async () => {
             if (identityTotal(seg) >= 9) return;
@@ -503,7 +523,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                 if (!descriptor) return;
                 mutate(() => { seg.inputs[key] = setDescriptorIndex([...(seg.inputs[key] || []), descriptor]); });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         }, { disabled: identityTotal(seg) >= 9 });
         appendActionButton(head, "mixed.segmentResult", "segment-image", () => {
             if (identityTotal(seg) >= 9 || selectedIndex <= 0) return;
@@ -548,7 +568,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                 if (!descriptor) return;
                 mutate(() => { seg.inputs[key] = setDescriptorIndex([...(seg.inputs[key] || []), descriptor]); });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         }, { disabled: seg.inputs[key].length >= max });
         appendActionButton(head, "mixed.library", `library-${kind}`, async () => {
             if (seg.inputs[key].length >= max) return;
@@ -557,7 +577,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                 if (!descriptor) return;
                 mutate(() => { seg.inputs[key] = setDescriptorIndex([...(seg.inputs[key] || []), descriptor]); });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         }, { disabled: seg.inputs[key].length >= max });
         block.appendChild(head);
         for (const [index, item] of seg.inputs[key].entries()) {
@@ -597,7 +617,7 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
                 descriptor.durationSec = duration;
                 mutate(() => { seg.inputs.sourceVideo = descriptor; });
                 status(mt("mixed.ready"), "ok");
-            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); }
+            } catch (error) { status(mt("mixed.error", { message: error?.message || error }), "error"); reportOperationError(editor, mt("mixed.error", { message: error?.message || error }), error); }
         }, { primary: true });
         block.appendChild(head);
         const hint = document.createElement("div");
@@ -943,6 +963,10 @@ export function mountMixedUI({ host, editor, initialState, onChange }) {
         destroy() {
             if (destroyed) return;
             destroyed = true;
+            // Abort in-flight uploads; the next mount allocates fresh
+            // controllers, so destroy/reopen never reuses a dead set.
+            for (const controller of activeUploadControllers) controller.abort();
+            activeUploadControllers = new Set();
             localeUnsub?.();
             root.remove();
         },

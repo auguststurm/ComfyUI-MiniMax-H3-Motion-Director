@@ -35,6 +35,8 @@ import {
     roundDurationSec,
     sumFrameCounts,
 } from "./minimax_gen_timeline.js";
+import { makeSafeId } from "./minimax_upload_id.mjs";
+import { reportOperationError } from "./minimax_error_report.mjs";
 import { wirePromptImageMentions } from "./minimax_prompt_mentions.js";
 import {
     allKnownReferenceAssets,
@@ -402,18 +404,18 @@ export const IMAGE_BATCH_STYLES = `
 const BATCH_CHUNK_SIZE = 8 * 1024 * 1024;
 const BATCH_UPLOAD_SOFT_LIMIT = 95 * 1024 * 1024;
 
-async function uploadImage(file) {
+async function uploadImage(file, signal) {
     const body = new FormData();
     body.append("image", file);
     body.append("type", "input");
     body.append("overwrite", "true");
-    const resp = await api.fetchApi("/upload/image", { method: "POST", body });
+    const resp = await api.fetchApi("/upload/image", { method: "POST", body, signal });
     if (!resp.ok) throw new Error(await resp.text() || `Upload failed (${resp.status})`);
     return resp.json();
 }
 
-async function uploadChunked(file) {
-    const uploadId = crypto.randomUUID();
+async function uploadChunked(file, signal) {
+    const uploadId = makeSafeId();
     const totalChunks = Math.ceil(file.size / BATCH_CHUNK_SIZE);
     for (let i = 0; i < totalChunks; i++) {
         const start = i * BATCH_CHUNK_SIZE;
@@ -424,7 +426,7 @@ async function uploadChunked(file) {
         body.append("total_chunks", String(totalChunks));
         body.append("filename", file.name);
         body.append("chunk", file.slice(start, end), `${file.name}.part`);
-        const resp = await api.fetchApi("/minimax/motion-director/upload_chunk", { method: "POST", body });
+        const resp = await api.fetchApi("/minimax/motion-director/upload_chunk", { method: "POST", body, signal });
         if (!resp.ok) throw new Error(await resp.text() || t("upload.chunkFailed", { status: resp.status }));
         const data = await resp.json();
         if (data.name) return data;
@@ -432,16 +434,27 @@ async function uploadChunked(file) {
     throw new Error(t("upload.chunkIncomplete"));
 }
 
-async function uploadMedia(file) {
+async function uploadMedia(file, signal) {
     if (file.size <= BATCH_UPLOAD_SOFT_LIMIT) {
         try {
-            return await uploadImage(file);
+            return await uploadImage(file, signal);
         } catch (err) {
             const msg = String(err?.message || err || "");
             if (!/too large|size|413/i.test(msg)) throw err;
         }
     }
-    return uploadChunked(file);
+    return uploadChunked(file, signal);
+}
+
+// Fresh AbortController per upload, tracked on the editor so a destroy aborts
+// every in-flight batch upload. Removed in the promise's finally.
+function trackedBatchUpload(editor, run) {
+    editor._activeUploadControllers ||= new Set();
+    const controller = new AbortController();
+    editor._activeUploadControllers.add(controller);
+    return run(controller.signal).finally(() => {
+        editor._activeUploadControllers?.delete(controller);
+    });
 }
 
 function relPath(upload) {
@@ -531,6 +544,7 @@ function cloneRefs(refs) {
     try {
         return JSON.parse(JSON.stringify(refs));
     } catch {
+        // Cosmetic probe: structured clone fast path; shallow copies suffice.
         return refs.map((r) => ({ ...r }));
     }
 }
@@ -738,7 +752,7 @@ async function uploadSegSource(editor, index) {
             }
         } catch (err) {
             console.error("[MiniMax H3 Motion Director] batch source upload failed:", err);
-            alert(t("upload.alertFailed", { err: err?.message || err }));
+            reportOperationError(editor, t("upload.alertFailed", { err: err?.message || err }), err);
         }
     });
 }
@@ -866,7 +880,7 @@ function removeSegRef(editor, index, slot) {
 async function uploadSegAudio(editor, index, slot) {
     pickFile("audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac", async (file) => {
         try {
-            const uploaded = await uploadMedia(file);
+            const uploaded = await trackedBatchUpload(editor, (signal) => uploadMedia(file, signal));
             const seg = batchAssetTarget(editor, index);
             if (!seg) return;
             replaceReferenceAssetAtSlot(seg, "refAudios", slot, {
@@ -878,7 +892,7 @@ async function uploadSegAudio(editor, index, slot) {
             commitBatchMutation(editor);
         } catch (err) {
             console.error("[MiniMax H3 Motion Director] batch audio upload failed:", err);
-            alert(t("upload.refAudioFailed", { err: err?.message || err }));
+            reportOperationError(editor, t("upload.refAudioFailed", { err: err?.message || err }), err);
         }
     });
 }
@@ -893,7 +907,7 @@ function removeSegAudio(editor, index, slot) {
 async function uploadSegVideo(editor, index, slot) {
     pickFile("video/*,.mp4,.mov,.webm,.mkv", async (file) => {
         try {
-            const uploaded = await uploadMedia(file);
+            const uploaded = await trackedBatchUpload(editor, (signal) => uploadMedia(file, signal));
             const seg = batchAssetTarget(editor, index);
             if (!seg) return;
             const videoFile = relPath(uploaded);
@@ -906,7 +920,7 @@ async function uploadSegVideo(editor, index, slot) {
             commitBatchMutation(editor);
         } catch (err) {
             console.error("[MiniMax H3 Motion Director] batch video upload failed:", err);
-            alert(t("upload.refVideoBatchFailed", { err: err?.message || err }));
+            reportOperationError(editor, t("upload.refVideoBatchFailed", { err: err?.message || err }), err);
         }
     });
 }
@@ -914,7 +928,7 @@ async function uploadSegVideo(editor, index, slot) {
 async function uploadSegVideoAudio(editor, index, slot) {
     pickFile("audio/*,.wav,.mp3,.flac,.ogg,.m4a,.aac", async (file) => {
         try {
-            const uploaded = await uploadMedia(file);
+            const uploaded = await trackedBatchUpload(editor, (signal) => uploadMedia(file, signal));
             const target = batchAssetTarget(editor, index);
             const ref = (target?.refVideos || []).find(
                 (item) => Number(item.index ?? item.slot) === Number(slot),
@@ -924,7 +938,7 @@ async function uploadSegVideoAudio(editor, index, slot) {
             commitBatchMutation(editor);
         } catch (err) {
             console.error("[MiniMax H3 Motion Director] paired video audio upload failed:", err);
-            alert(t("upload.refAudioFailed", { err: err?.message || err }));
+            reportOperationError(editor, t("upload.refAudioFailed", { err: err?.message || err }), err);
         }
     });
 }

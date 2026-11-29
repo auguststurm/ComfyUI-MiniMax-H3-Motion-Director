@@ -254,7 +254,7 @@ def apply_face_refine(
             fallback="INPUT_RESULT",
             error=str(exc),
         )
-    except Exception as exc:
+    except Exception as exc:  # best-effort ML/canvas stage; any failure keeps the input result
         log.warning("Face Refine failed; keeping input result: %s", exc)
         return FaceRefineOutcome(
             images=images,

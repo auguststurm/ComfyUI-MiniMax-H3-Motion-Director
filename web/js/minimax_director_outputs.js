@@ -8,10 +8,16 @@ import {
 } from "./minimax_director_outputs_core.mjs?boot=director_outputs_v3";
 
 const DIRECTOR_CLASS = "MiniMaxH3MotionDirector";
+// Legacy workflows may still carry the pre-rename Comfy class; both names must
+// receive the lifecycle hooks below (parity with minimax_timeline.js).
+const DIRECTOR_CLASS_LEGACY = "ComfyMiniMaxH3MotionDirector";
 const REPORT_STYLE_ID = "mmx-director-report-tools";
 const reportEnhancements = new Map();
 const resultEnhancements = new Map();
 const refineResults = new Map();
+// Live Director nodes. The report MutationObserver and the preview/progress
+// api listeners exist for these nodes only, so they stop when the set empties.
+const trackedDirectorNodes = new Set();
 let reportMutationObserver = null;
 let eventListenersStarted = false;
 let capabilitiesPromise = null;
@@ -525,6 +531,73 @@ function startRefineEventListeners() {
     api.addEventListener?.("minimax_motion_director_progress", handleProgressEvent);
 }
 
+function stopRefineEventListeners() {
+    if (!eventListenersStarted) return;
+    // Symmetric teardown for startRefineEventListeners: named handlers so
+    // workflow switches can drop the api listeners without leaking them.
+    api.removeEventListener?.("minimax_motion_director_preview", handlePreviewEvent);
+    api.removeEventListener?.("minimax_motion_director_progress", handleProgressEvent);
+    eventListenersStarted = false;
+}
+
+function startReportEnhancements() {
+    if (reportMutationObserver) return;
+    if (!document.body) {
+        setTimeout(startReportEnhancements, 0);
+        return;
+    }
+
+    scanReportEnhancements(document);
+    reportMutationObserver = new MutationObserver((mutations) => {
+        for (const mutation of mutations) {
+            mutation.addedNodes?.forEach?.((node) => {
+                if (node?.nodeType === 1) scanReportEnhancements(node);
+            });
+        }
+        scanReportEnhancements(document);
+    });
+    reportMutationObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["data-has-report", "class", "hidden"],
+    });
+}
+
+function stopReportEnhancements() {
+    // Disconnect the document-wide observer and drop every tracked report /
+    // result enhancement so a workflow switch cannot leave stale entries.
+    reportMutationObserver?.disconnect?.();
+    reportMutationObserver = null;
+    for (const [report, state] of reportEnhancements.entries()) {
+        state.destroy?.();
+        reportEnhancements.delete(report);
+    }
+    for (const [resultRoot, state] of resultEnhancements.entries()) {
+        state.destroy?.();
+        resultEnhancements.delete(resultRoot);
+    }
+    refineResults.clear();
+}
+
+function trackDirectorNode(node) {
+    const first = trackedDirectorNodes.size === 0;
+    trackedDirectorNodes.add(node);
+    if (first) {
+        startRefineEventListeners();
+        startReportEnhancements();
+    }
+}
+
+function untrackDirectorNode(node) {
+    trackedDirectorNodes.delete(node);
+    if (trackedDirectorNodes.size === 0) {
+        stopRefineEventListeners();
+        stopReportEnhancements();
+    }
+}
+
 function scanReportEnhancements(root = document) {
     const reports = [];
     if (root?.matches?.(".mmx-output-report[data-report]")) reports.push(root);
@@ -559,31 +632,6 @@ function scanReportEnhancements(root = document) {
     }
 }
 
-function startReportEnhancements() {
-    if (reportMutationObserver) return;
-    if (!document.body) {
-        setTimeout(startReportEnhancements, 0);
-        return;
-    }
-
-    scanReportEnhancements(document);
-    reportMutationObserver = new MutationObserver((mutations) => {
-        for (const mutation of mutations) {
-            mutation.addedNodes?.forEach?.((node) => {
-                if (node?.nodeType === 1) scanReportEnhancements(node);
-            });
-        }
-        scanReportEnhancements(document);
-    });
-    reportMutationObserver.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: ["data-has-report", "class", "hidden"],
-    });
-}
-
 app.registerExtension({
     name: "MiniMaxH3.MotionDirector.PublicOutputs",
 
@@ -593,11 +641,13 @@ app.registerExtension({
     },
 
     beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData?.name !== DIRECTOR_CLASS) return;
+        const cls = nodeType?.comfyClass || nodeData?.name || "";
+        if (cls !== DIRECTOR_CLASS && cls !== DIRECTOR_CLASS_LEGACY) return;
 
         const onNodeCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
             const result = onNodeCreated?.apply(this, arguments);
+            trackDirectorNode(this);
             scheduleCleanup(this);
             return result;
         };
@@ -605,7 +655,15 @@ app.registerExtension({
         const onConfigure = nodeType.prototype.onConfigure;
         nodeType.prototype.onConfigure = function () {
             const result = onConfigure?.apply(this, arguments);
+            trackDirectorNode(this);
             scheduleCleanup(this);
+            return result;
+        };
+
+        const onRemoved = nodeType.prototype.onRemoved;
+        nodeType.prototype.onRemoved = function () {
+            const result = onRemoved?.apply(this, arguments);
+            untrackDirectorNode(this);
             return result;
         };
     },

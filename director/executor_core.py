@@ -102,6 +102,30 @@ def _aggregate_face_outcome(
         timings["total"] += float(row.get("total", 0.0))
         sampling_chunks.extend(float(value) for value in row.get("sampling_chunks", []))
 
+    # Degraded segments degrade the aggregate, but healthy segments keep their
+    # metrics: statistics/timings/steps above are computed across ALL outcomes
+    # first, so a single FAILED/NO_FACE slot never blanks the report.
+    degraded = [item for item in ordered if item.status in {"FAILED", "NO_FACE"}]
+    if degraded:
+        parts = "; ".join(
+            f"S{key + 1}: {outcomes[key].status}"
+            + (f" ({outcomes[key].error})" if outcomes[key].error else "")
+            for key in sorted(outcomes)
+            if outcomes[key].status in {"FAILED", "NO_FACE"}
+        )
+        any_failed = any(item.status == "FAILED" for item in degraded)
+        return FaceRefineOutcome(
+            images=images,
+            status="FAILED" if any_failed else "NO_FACE",
+            fallback="SEGMENT_INPUT_RESULTS",
+            error=f"{parts} - healthy segments kept their segment-final result",
+            statistics=statistics,
+            canvas="per-segment",
+            steps=max((int(item.steps or 0) for item in ordered), default=0),
+            base_denoise=max((float(item.base_denoise or 0.0) for item in ordered), default=0.0),
+            timings=timings,
+        )
+
     return FaceRefineOutcome(
         images=images,
         status="SEGMENT_FINAL",

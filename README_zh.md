@@ -367,6 +367,13 @@ Motion Director 需要**较新的、已经包含官方 MiniMax H3 支持的 Comf
 
 > 不要同时加载独立版 `ComfyUI-H3-Motion-Context`。Motion Context 兼容逻辑已经集成到 Motion Director 中。
 
+### 加固说明（错误上报、上传与缓存上限）
+
+- **错误上报。** 后端输入门与 HTTP 边界返回指明具体问题的类型化错误；可选阶段失败（Face Refine、RTX Deblur）会降级写入运行报告的 `[Warnings]` 部分，`Final: Status: SUCCESS_WITH_WARNING`，同时保留之前可用的结果。前端异步失败（上传、probe、保存）通过 `reportOperationError` 显示在 Director 弹窗顶部的可关闭横幅中，四个标签页均生效；主动取消上传不会报错。`live` 标签页的生成进度只用于生成运行，不会被这些错误干扰。
+- **上传与缓存上限。** 三条上传路由均有服务端上限：单块最大 16 MiB、每次上传最多 512 块（4 GiB）、Material Library 直接 multipart 上传最大 128 MiB；超限请求在写入磁盘前即被指明上限的 HTTP 400 拒绝。被放弃的上传会话 1 小时后自动清理；`output/minimax_motion_context_cache/` 与 `output/minimax_seg_cache/` 每个节点目录最多保留 20 个、保存 7 天，当前运行节点的缓存永不清除。
+- **局域网。** 支持纯 HTTP 局域网访问（`python main.py --listen 0.0.0.0`，然后 `http://<局域网IP>:8188`)：上传 ID 不含点号（仅 `[A-Za-z0-9_-]`，不依赖 `crypto.randomUUID`）并在服务端校验，所有前端请求均使用相对路径 `api.fetchApi`。
+- **测试。** 本地测试：`pytest tests/`（Python，只需 `pytest` 与 `aiohttp`）和 `npm --prefix web/js test`（Node 22+，无运行时依赖）。CI 在每次 push 与 pull request 时运行两套测试。
+
 ---
 
 ## Mixed v1 说明

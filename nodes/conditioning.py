@@ -225,28 +225,34 @@ def run_minimax_conditioning(
     if use_reference:
         if audio_vae is None:
             raise ValueError("MiniMax H3 r2v/v2v/rv2v / reference conditioning requires audio_vae.")
+        # Upstream contract (comfy_extras/nodes_minimax_h3.py, PR #16065):
+        # execute(clip, prompt, width, height, length, ref_image_size="match",
+        #         vae=None, audio_vae=None, ref_images=None, ref_videos=None,
+        #         ref_video_audios=None, ref_audios=None)
         out = MiniMaxH3ReferenceToVideo.execute(
             clip,
-            vae,
-            audio_vae,
             prompt,
             width,
             height,
             length,
             ref_image_size,
+            vae=vae,
+            audio_vae=audio_vae,
             ref_images=ref_images,
             ref_videos=ref_videos,
             ref_video_audios=ref_video_audios,
             ref_audios=ref_audios,
         )
     else:
+        # Upstream contract: execute(clip, vae, prompt, width, height, length,
+        #                            first_frame=None, last_frame=None)
         out = MiniMaxH3ImageToVideo.execute(
             clip,
             vae,
             prompt,
-            width,
-            height,
-            length,
+            int(width),
+            int(height),
+            int(length),
             first_frame=first_frame,
             last_frame=last_frame,
         )

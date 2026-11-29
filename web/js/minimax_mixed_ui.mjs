@@ -3,7 +3,7 @@ import {
     mountMixedUI as mountMixedUIV2,
     parseOrCreateMixedTimeline as parseOrCreateMixedTimelineV2,
     syncMixedGlobalsFromWidgets,
-} from "./minimax_mixed_ui_v2.mjs?boot=mixed_native_v7";
+} from "./minimax_mixed_ui_v2.mjs?boot=mixed_ui_abort_v3";
 import "./minimax_i18n.js";
 import {
     autoScrollDelta,
@@ -21,7 +21,7 @@ export {
 
 export function parseOrCreateMixedTimeline(editor) {
     let raw = null;
-    try { raw = JSON.parse(String(editor?.timelineWidget?.value || "{}")); } catch { raw = null; }
+    try { raw = JSON.parse(String(editor?.timelineWidget?.value || "{}")); } catch { raw = null; } // Widget JSON is expected to parse; null only skips preloaded state.
     return preserveExplicitEmptyRunSelection(raw, parseOrCreateMixedTimelineV2(editor));
 }
 

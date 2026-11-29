@@ -198,11 +198,49 @@ function refreshAll() {
     });
 }
 
+// ComfyUI's registerExtension has no per-node removal callback, so the locale
+// subscription is tied to tracked Director nodes: it stops when the last one
+// is removed and re-arms on the next create/configure. Legacy class parity
+// mirrors minimax_timeline.js isDirectorNodeDef.
+const DIRECTOR_CLASSES = new Set(["MiniMaxH3MotionDirector", "ComfyMiniMaxH3MotionDirector"]);
+let trackedDirectorNodes = 0;
+
+function wrapDirectorLifecycle(nodeType, onEnter, onLeave) {
+    for (const hook of ["onNodeCreated", "onConfigure", "onRemoved"]) {
+        const previous = nodeType.prototype[hook];
+        nodeType.prototype[hook] = function () {
+            const result = previous?.apply(this, arguments);
+            (hook === "onRemoved" ? onLeave : onEnter).call(this);
+            return result;
+        };
+    }
+}
+
 app.registerExtension({
     name: "MiniMaxH3.MotionDirector.RTXDeblurUI",
     setup() {
         if (!stopLocaleSync) stopLocaleSync = onLocaleChange(() => queueMicrotask(refreshAll));
         scheduleScan();
+    },
+    beforeRegisterNodeDef(nodeType, nodeData) {
+        if (!DIRECTOR_CLASSES.has(nodeType?.comfyClass || nodeData?.name || "")) return;
+        wrapDirectorLifecycle(
+            nodeType,
+            function () {
+                if (trackedDirectorNodes === 0 && !stopLocaleSync) {
+                    stopLocaleSync = onLocaleChange(() => queueMicrotask(refreshAll));
+                }
+                trackedDirectorNodes += 1;
+            },
+            function () {
+                trackedDirectorNodes = Math.max(0, trackedDirectorNodes - 1);
+                if (trackedDirectorNodes === 0) {
+                    // Symmetric teardown of the setup() subscription.
+                    stopLocaleSync?.();
+                    stopLocaleSync = null;
+                }
+            },
+        );
     },
     nodeCreated() {
         scheduleScan();

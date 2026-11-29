@@ -11,6 +11,8 @@ async function responseError(resp) {
         const data = await resp.json();
         return data?.error || data?.message || `HTTP ${resp.status}`;
     } catch {
+        // Fall back to a synthetic status when the body is not JSON; the HTTP
+        // status still reaches the caller.
         try { return (await resp.text()) || `HTTP ${resp.status}`; }
         catch { return `HTTP ${resp.status}`; }
     }
@@ -22,8 +24,7 @@ async function checked(resp) {
 }
 
 function makeUploadId() {
-    if (globalThis.crypto?.randomUUID) return `ml_${crypto.randomUUID()}`;
-    return `ml_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    return makeSafeId("ml_");
 }
 
 export function libraryApiUrl(path) {
@@ -53,17 +54,17 @@ export async function createPromptMaterial({ title, category, content }) {
     return data.item;
 }
 
-async function uploadSmallMedia(file, { type, category, title }) {
+async function uploadSmallMedia(file, { type, category, title, signal }) {
     const body = new FormData();
     body.append("type", type);
     body.append("category", category);
     body.append("title", title || file.name);
     body.append("file", file, file.name);
-    const data = await checked(await api.fetchApi(BASE, { method: "POST", body }));
+    const data = await checked(await api.fetchApi(BASE, { method: "POST", body, signal }));
     return data.item;
 }
 
-async function uploadChunkedMedia(file, { type, category, title, onProgress }) {
+async function uploadChunkedMedia(file, { type, category, title, onProgress, signal }) {
     const uploadId = makeUploadId();
     const total = Math.max(1, Math.ceil(file.size / CHUNK_BYTES));
     let last = null;
@@ -80,7 +81,7 @@ async function uploadChunkedMedia(file, { type, category, title, onProgress }) {
         body.append("chunk_index", String(index));
         body.append("total_chunks", String(total));
         body.append("chunk", file.slice(start, end), `${file.name}.${index}.part`);
-        last = await checked(await api.fetchApi(`${BASE}/upload_chunk`, { method: "POST", body }));
+        last = await checked(await api.fetchApi(`${BASE}/upload_chunk`, { method: "POST", body, signal }));
         onProgress?.((index + 1) / total, index + 1, total);
     }
     return last?.item;

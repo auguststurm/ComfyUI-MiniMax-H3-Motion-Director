@@ -34,6 +34,7 @@ import {
     uploadMediaMaterial,
 } from "./minimax_material_library_api.mjs";
 import { materialCategories, mlT, onMaterialLocaleChange } from "./minimax_material_library_i18n.mjs";
+import { reportOperationError } from "./minimax_error_report.mjs";
 
 const STYLE_ID = "mmx-material-library-styles";
 const TYPE_ORDER = ["image", "audio", "video", "prompt"];
@@ -767,7 +768,12 @@ export function mountMaterialLibrary(editor, node = null) {
         syncStateMode(); layer.hidden = false; renderAll(); await reloadItems(); renderAll();
         requestAnimationFrame(() => searchEl.focus({ preventScroll: true }));
     };
-    const close = () => { layer.hidden = true; editorOverlay.hidden = true; viewerOverlay.hidden = true; viewerBody.replaceChildren(); };
+    const close = () => {
+        // Abort in-flight uploads on close; the next open starts fresh
+        // controllers, so close/reopen never leaves a permanently aborted one.
+        abortActiveUploads();
+        layer.hidden = true; editorOverlay.hidden = true; viewerOverlay.hidden = true; viewerBody.replaceChildren();
+    };
 
     const openItemEditor = (item = null) => {
         const type = item?.type || state.activeType;
@@ -809,6 +815,10 @@ export function mountMaterialLibrary(editor, node = null) {
         input.onchange = async () => {
             const files = [...(input.files || [])]; if (!files.length) return;
             for (const file of files) {
+                // Fresh controller per upload; aborted on modal close/destroy
+                // so closing mid-upload cannot leave orphaned chunk requests.
+                const abortController = new AbortController();
+                activeUploadControllers.add(abortController);
                 try {
                     setStatus(mlT("uploading", { name: file.name }));
                     await uploadMediaMaterial(file, {
@@ -816,8 +826,14 @@ export function mountMaterialLibrary(editor, node = null) {
                         category: state.activeCategory || "Other",
                         title: file.name.replace(/\.[^.]+$/, ""),
                         onProgress: (fraction) => setStatus(`${mlT("uploading", { name: file.name })} ${Math.round(fraction * 100)}%`),
+                        signal: abortController.signal,
                     });
-                } catch (err) { setStatus(mlT("error", { message: err?.message || err }), "error"); return; }
+                } catch (err) {
+                    if (err?.name !== "AbortError") setStatus(mlT("error", { message: err?.message || err }), "error");
+                    return;
+                } finally {
+                    activeUploadControllers.delete(abortController);
+                }
             }
             setStatus(mlT("saved"), "ok"); await reloadItems(); renderAll();
         };
@@ -986,6 +1002,7 @@ export function mountMaterialLibrary(editor, node = null) {
         } catch (err) {
             console.error("[MiniMax H3 Motion Director] Material Library apply failed", err);
             setStatus(mlT("error", { message: err?.message || err }), "error");
+            reportOperationError(editor, "Material Library apply", err);
         } finally { applying = false; renderAll(); }
     };
 
@@ -1009,6 +1026,12 @@ export function mountMaterialLibrary(editor, node = null) {
         if (!layer.hidden) { renderAll(); void reloadItems(); }
     });
     const localeUnsub = onMaterialLocaleChange(() => renderLocale());
+    // In-flight upload controllers; closed/destroyed modals abort them all.
+    const activeUploadControllers = new Set();
+    const abortActiveUploads = () => {
+        for (const controller of activeUploadControllers) controller.abort();
+        activeUploadControllers.clear();
+    };
     const keyHandler = (event) => {
         if (layer.hidden || event.key !== "Escape") return;
         if (!viewerOverlay.hidden) { event.preventDefault(); event.stopImmediatePropagation(); viewerOverlay.hidden = true; viewerBody.replaceChildren(); return; }
@@ -1021,6 +1044,7 @@ export function mountMaterialLibrary(editor, node = null) {
         button, layer, state,
         open, close,
         destroy() {
+            abortActiveUploads();
             localeUnsub?.(); window.removeEventListener("keydown", keyHandler, true); button.remove(); layer.remove();
             if (editor._materialLibraryController === controller) delete editor._materialLibraryController;
         },

@@ -1,10 +1,11 @@
 /** Stable R2V asset identity and per-segment official tag compilation. */
 
+import { makeSafeId } from "./minimax_upload_id.mjs";
+
 export const SEMANTIC_REFERENCE_RE = /\{\{mmx-ref:(picture|video|audio):([A-Za-z0-9_.:-]+)\}\}/gi;
 
 function defaultIdFactory(kind = "asset") {
-    if (globalThis.crypto?.randomUUID) return `${kind}-${globalThis.crypto.randomUUID()}`;
-    return `${kind}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    return makeSafeId(`${kind}-`);
 }
 
 export function semanticReferenceToken(kind, assetId) {

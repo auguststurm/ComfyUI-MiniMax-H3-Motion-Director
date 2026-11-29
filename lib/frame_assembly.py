@@ -97,7 +97,7 @@ def _default_temp_dir() -> Path:
         import folder_paths
 
         return Path(folder_paths.get_temp_directory())
-    except Exception:
+    except (ImportError, OSError, RuntimeError):
         return Path(tempfile.gettempdir())  # outside ComfyUI (tests/tools) still gets a writable assembly dir
 
 

@@ -178,7 +178,7 @@ def _opencv_file_fps(path: str, fallback: float) -> float:
         if cap.isOpened():
             fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
             cap.release()
-    except Exception as exc:
+    except (OSError, RuntimeError, AttributeError) as exc:
         log.debug("OpenCV FPS probe failed for %s: %s", path, exc)
     if fps <= 0:
         fps = float(fallback or 24.0)

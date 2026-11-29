@@ -971,6 +971,20 @@ def execute_director_plan_core(
             warning_messages.append(
                 f"S{timeline_slot + 1}: Global Refine FAILED; fallback FIRST_PASS_RESULT — {global_outcome.error}"
             )
+        elif "RTX Deblur: FAILED" in global_outcome.status or "RTX Deblur: UNAVAILABLE" in global_outcome.status:
+            # Optional presample deblur degrade inside an otherwise successful
+            # Global Refine: keep the first-pass result, name the stage in [Warnings].
+            deblur_error = next(
+                (
+                    line.split(":", 1)[1].strip()
+                    for line in global_outcome.status.splitlines()
+                    if line.startswith("Deblur Error:")
+                ),
+                "see Global Refine section",
+            )
+            warning_messages.append(
+                f"S{timeline_slot + 1}: RTX Deblur degraded; sampling continued without it — {deblur_error}"
+            )
 
         report_director_progress(
             node_id, segment_index=progress_index, segment_total=seg_total,
@@ -1623,7 +1637,7 @@ def execute_director_plan_core(
         if face_outcome.status == "FAILED":
             cleanup_segment_vram(enabled=True, unload_models=False)
         warning_messages.append(
-            f"Face Refine {face_outcome.status}; fallback ASSEMBLED_RESULT — {face_outcome.error}"
+            f"Face Refine {face_outcome.status}; fallback {face_outcome.fallback or 'ASSEMBLED_RESULT'} — {face_outcome.error}"
         )
 
     skipped_indices = set(range(len(all_segments))) - set(run_indices)

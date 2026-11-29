@@ -13,8 +13,8 @@ def compatible_sam_models() -> list[str]:
     """Return only checkpoints compatible with Director's Ultralytics SAM backend."""
     try:
         values = folder_paths.get_filename_list("sams") or []
-    except Exception:
-        values = []  # empty list renders an empty SAM dropdown; resolve_sam_model_path names the miss at run time
+    except Exception:  # registry hiccup renders an empty dropdown; run time names the miss
+        values = []
     return sorted(
         dict.fromkeys(
             str(value)

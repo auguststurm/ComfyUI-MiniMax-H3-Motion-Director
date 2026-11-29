@@ -121,6 +121,8 @@ export function mentionItemsFromMedia(media = {}) {
     return legacyMentionItems(media.refs, media.audios, media.videos);
 }
 
+import { reportOperationError } from "./minimax_error_report.mjs";
+
 function positionMenu(menu, editorEl) {
     const rect = editorEl.getBoundingClientRect();
     const menuRect = menu.getBoundingClientRect();
@@ -365,6 +367,9 @@ export function wirePromptImageMentions(editor, textarea, getMedia, options = {}
             });
         } catch (error) {
             console.error("[MiniMax H3 Motion Director] reference mention activation failed:", error);
+            // Mention wiring has no editor handle in this helper; surface the
+            // failure on whichever Director modal is open, never silently.
+            reportOperationError(null, "Reference mention", error);
             insertingMention = false;
             return;
         }

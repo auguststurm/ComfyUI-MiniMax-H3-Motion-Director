@@ -26,7 +26,7 @@ import folder_paths
 
 from ..lib.image_prep import H3_SPATIAL_PIPELINE
 from ..lib.tensor_fingerprint import tensor_fingerprint
-from .cache_path import cache_root
+from .cache_path import cache_root, prune_stale_node_cache_dirs
 from .frame_align import H3_REFERENCE_VIDEO_PIPELINE, H3_SOURCE_BRIDGE_PIPELINE
 from .color_reanchor import COLOR_REANCHOR_PIPELINE
 from .context_identity import context_producer_fingerprint
@@ -178,6 +178,13 @@ def save_segment_cache(
             meta_path,
             lambda p: p.write_text(text, encoding="utf-8"),
         )
+        # C8 why: prune on write bounds output/minimax_seg_cache/ without a
+        # background sweeper; never evicts this node's dir, so the live
+        # multi-segment timeline (seg_0000..N + .av variants) stays intact.
+        try:
+            prune_stale_node_cache_dirs(root.parent, active_node_id=node_id)
+        except OSError as prune_exc:
+            log.debug("Segment cache prune skipped: %s", prune_exc)
         log.debug(
             "Cached segment %d for node %s (%d frames)",
             idx + 1,

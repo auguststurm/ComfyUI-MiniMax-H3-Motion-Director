@@ -185,7 +185,7 @@ def detect_timeline_shot_cuts(
     for raw in clips or []:
         try:
             path = resolve_video_path(raw) if not raw.get("path") else str(raw["path"])
-        except Exception as exc:
+        except (OSError, ValueError, KeyError) as exc:
             warnings.append(f"Skip clip: {exc}")
             continue
         logical_start = int(raw.get("logicalStart") or raw.get("logical_start") or 0)
@@ -206,7 +206,7 @@ def detect_timeline_shot_cuts(
                 sensitivity=sensitivity,
                 min_scene_len_src=min_scene_len_src,
             )
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             log.warning("Shot detect failed for %s: %s", path, exc)
             warnings.append(f"Detect failed ({os.path.basename(path)}): {exc}")
             continue

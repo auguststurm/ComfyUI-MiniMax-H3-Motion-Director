@@ -1,3 +1,5 @@
+import { makeSafeId } from "./minimax_upload_id.mjs";
+
 export const MIXED_SEGMENT_MODES = ["t2v", "i2v", "fl2v", "r2v", "source_video"];
 
 const MODE_ALIASES = new Map([
@@ -91,7 +93,7 @@ function identityCount(inputs = {}) {
     return staticCount + dynamicCount;
 }
 
-export function newMixedSegment({ idFactory = () => `seg_${crypto.randomUUID()}`, mode = "t2v", duration = 5 } = {}) {
+export function newMixedSegment({ idFactory = () => makeSafeId("seg_"), mode = "t2v", duration = 5 } = {}) {
     const normalized = normalizeMode(mode);
     return {
         id: String(idFactory()),
@@ -131,7 +133,7 @@ function finalizeSegment(seg, index, segments) {
     return seg;
 }
 
-export function normalizeMixedTimeline(raw = {}, { idFactory = () => `seg_${crypto.randomUUID()}` } = {}) {
+export function normalizeMixedTimeline(raw = {}, { idFactory = () => makeSafeId("seg_") } = {}) {
     const source = clone(raw || {});
     const segmentsRaw = Array.isArray(source.segments) && source.segments.length
         ? source.segments
@@ -151,7 +153,7 @@ export function normalizeMixedTimeline(raw = {}, { idFactory = () => `seg_${cryp
     };
 }
 
-export function duplicateMixedSegment(segments, index, { idFactory = () => `seg_${crypto.randomUUID()}` } = {}) {
+export function duplicateMixedSegment(segments, index, { idFactory = () => makeSafeId("seg_") } = {}) {
     const out = clone(segments || []);
     if (index < 0 || index >= out.length) return out;
     const copy = clone(out[index]);

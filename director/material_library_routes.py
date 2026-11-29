@@ -16,9 +16,16 @@ import folder_paths
 from aiohttp import web
 
 from .material_library import MaterialLibraryError, STORE, library_upload_root
+from .cache_path import (
+    MAX_CHUNK_BYTES,
+    MAX_DIRECT_UPLOAD_BYTES,
+    MAX_TOTAL_CHUNKS,
+    MAX_UPLOAD_BYTES,
+    safe_upload_session_dir,
+    sweep_stale_upload_sessions,
+)
 
 log = logging.getLogger("ComfyUI-MiniMax-H3-Motion-Director.material-library")
-_SAFE_UPLOAD_ID = re.compile(r"^[A-Za-z0-9_.-]{1,160}$")
 _CHUNK_SIZE = 1024 * 1024
 
 
@@ -89,17 +96,28 @@ async def material_library_create(request):
         fields: dict[str, str] = {}
         filename = ""
         mime_type = ""
+        direct_written = 0
         async for part in reader:
             if part.name == "file":
                 filename = part.filename or "material.bin"
                 mime_type = part.headers.get("Content-Type", "")
                 temp_path = _temp_upload_path(Path(filename).suffix or ".upload")
+                # C8 why: count while streaming so a >128 MiB direct upload
+                # stops at the bound; the handler finally unlinks temp_path.
                 with temp_path.open("wb") as out:
                     while True:
                         chunk = await part.read_chunk(size=_CHUNK_SIZE)
                         if not chunk:
                             break
                         out.write(chunk)
+                        direct_written += len(chunk)
+                        if direct_written > MAX_DIRECT_UPLOAD_BYTES:
+                            break
+                if direct_written > MAX_DIRECT_UPLOAD_BYTES:
+                    raise MaterialLibraryError(
+                        "Direct upload exceeds server limit (128 MiB); "
+                        f"observed {direct_written} bytes. Use chunked upload."
+                    )
             else:
                 fields[str(part.name or "")] = (await part.text()).strip()
         if temp_path is None or not filename:
@@ -165,8 +183,13 @@ async def material_library_upload_chunk(request):
     try:
         post = await request.post()
         upload_id = str(post.get("upload_id") or "").strip()
-        if not _SAFE_UPLOAD_ID.match(upload_id):
-            raise MaterialLibraryError("Invalid upload_id.")
+        try:
+            chunk_root = safe_upload_session_dir(
+                Path(folder_paths.get_temp_directory()) / "minimax_material_library_chunks",
+                upload_id,
+            )
+        except ValueError as exc:
+            raise MaterialLibraryError(str(exc)) from exc
         try:
             chunk_index = int(post.get("chunk_index", 0))
             total_chunks = int(post.get("total_chunks", 1))
@@ -174,18 +197,39 @@ async def material_library_upload_chunk(request):
             raise MaterialLibraryError("Invalid chunk index.") from exc
         if total_chunks < 1 or chunk_index < 0 or chunk_index >= total_chunks:
             raise MaterialLibraryError("Chunk index out of range.")
+        # C8 why: named 400 before any disk state; wording avoids "413"/"too
+        # large" so client banners keep the real bound.
+        if total_chunks > MAX_TOTAL_CHUNKS:
+            raise MaterialLibraryError(
+                "Total chunks exceeds server limit (512 chunks at 8 MiB = 4 GiB); "
+                f"observed {total_chunks}."
+            )
         chunk_field = post.get("chunk")
         if chunk_field is None:
             raise MaterialLibraryError("Missing chunk.")
-        chunk_root = Path(folder_paths.get_temp_directory()) / "minimax_material_library_chunks" / upload_id
         chunk_root.mkdir(parents=True, exist_ok=True)
+        # C8 why: opportunistic stale-session sweep on every write; active id
+        # is excluded inside the helper and per-entry OSError stays contained.
+        sweep_stale_upload_sessions(chunk_root.parent, upload_id)
         part_path = chunk_root / f"{chunk_index:06d}.part"
+        chunk_written = 0
         with part_path.open("wb") as out:
             while True:
                 data = chunk_field.file.read(_CHUNK_SIZE)
                 if not data:
                     break
                 out.write(data)
+                chunk_written += len(data)
+                if chunk_written > MAX_CHUNK_BYTES:
+                    break
+        if chunk_written > MAX_CHUNK_BYTES:
+            # C8 why: aiohttp buffered the body; the on-disk .part is the cap
+            # check. Unlink keeps temp/ bounded if a client chunker regresses.
+            part_path.unlink(missing_ok=True)
+            raise MaterialLibraryError(
+                "Chunk exceeds server limit (16 MiB); "
+                f"observed {chunk_written} bytes."
+            )
         if chunk_index + 1 < total_chunks:
             return web.json_response({"status": "ok", "chunk_index": chunk_index})
 
@@ -193,13 +237,23 @@ async def material_library_upload_chunk(request):
         suffix = Path(filename).suffix or ".upload"
         assembled = _temp_upload_path(suffix)
         try:
+            assembled_written = 0
             with assembled.open("wb") as out:
                 for index in range(total_chunks):
                     current = chunk_root / f"{index:06d}.part"
                     if not current.is_file():
                         raise MaterialLibraryError(f"Missing chunk {index}.")
+                    before = out.tell()
                     with current.open("rb") as src:
                         shutil.copyfileobj(src, out)
+                    assembled_written += out.tell() - before
+            # C8 why: unlink the partial output, sweep the session, and name
+            # the 4 GiB bound so the client banner shows the real limit.
+            if assembled_written > MAX_UPLOAD_BYTES:
+                raise MaterialLibraryError(
+                    "Upload exceeds server limit (4 GiB); "
+                    f"observed {assembled_written} bytes."
+                )
             item = STORE.create_media_from_temp(
                 assembled,
                 kind=post.get("type"),

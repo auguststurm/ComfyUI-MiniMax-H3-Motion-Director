@@ -26,6 +26,7 @@ import {
 } from "./minimax_gen_timeline.js";
 import { t } from "./minimax_i18n.js";
 import { resolveFl2vEndpointState } from "./minimax_fl2v_state.mjs";
+import { reportOperationError } from "./minimax_error_report.mjs";
 
 export const FL2V_STYLES = `
 .bd-fl2v-detail-wrap{width:100%;box-sizing:border-box;display:flex;flex-direction:column;gap:8px}
@@ -1052,7 +1053,7 @@ function bindFl2vSlotDnD(editor, slotEl, shotIndex, slotKind) {
                     editor.scheduleRender?.();
                 } catch (err) {
                     console.error("[MiniMax H3 fl2v] drop upload failed", err);
-                    alert(t("upload.alertFailed", { err: err?.message || err }));
+                    reportOperationError(editor, t("upload.alertFailed", { err: err?.message || err }), err);
                 }
             })();
         }
@@ -1280,7 +1281,7 @@ export function bindFl2vEvents(editor) {
             editor.updateDomWidgetHeight?.();
         } catch (err) {
             console.error("[MiniMax H3 fl2v] upload failed", err);
-            alert(t("upload.alertFailed", { err: err?.message || err }));
+            reportOperationError(editor, t("upload.alertFailed", { err: err?.message || err }), err);
         } finally {
             ui.fileInput.value = "";
         }

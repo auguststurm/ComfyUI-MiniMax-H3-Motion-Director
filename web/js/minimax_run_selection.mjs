@@ -41,6 +41,8 @@ function serializedRunSelectionState(editor) {
             selection: enabled ? normalizedSelection(payload.runSelection) : [],
         };
     } catch {
+        // Cosmetic probe: widget JSON is expected to parse; an empty payload
+        // only disables optional run-selection preloading.
         return null;
     }
 }
@@ -69,6 +71,8 @@ export function commitRunSelectionMutation(editor, mutation) {
         editor?.normalizeRunSelection?.();
         writeTimelineSynchronously(editor);
     } catch {
+        // Silent by design: every failure is converted to the user-facing
+        // RUN_SELECTION_MISMATCH_ERROR thrown below this block.
         throw new Error(RUN_SELECTION_MISMATCH_ERROR);
     }
     if (!runSelectionStateMatchesSerialized(editor)) {
@@ -83,6 +87,7 @@ export function ensureRunSelectionSerialized(editor) {
     try {
         editor?.flushTimelineSync?.();
     } catch {
+        // Silent by design: surfaced as RUN_SELECTION_MISMATCH_ERROR below.
         throw new Error(RUN_SELECTION_MISMATCH_ERROR);
     }
     if (runSelectionStateMatchesSerialized(editor)) return;
@@ -91,6 +96,7 @@ export function ensureRunSelectionSerialized(editor) {
         editor?.normalizeRunSelection?.();
         writeTimelineSynchronously(editor);
     } catch {
+        // Silent by design: surfaced as RUN_SELECTION_MISMATCH_ERROR below.
         throw new Error(RUN_SELECTION_MISMATCH_ERROR);
     }
     if (!runSelectionStateMatchesSerialized(editor)) {

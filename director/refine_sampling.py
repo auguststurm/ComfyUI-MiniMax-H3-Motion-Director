@@ -164,7 +164,7 @@ def _upscale_model_exact(
                     output_device=output_device,
                 )
                 break
-            except Exception as exc:
+            except Exception as exc:  # OOM ladder: halve the tile and retry, re-raising below 128
                 model_management.raise_non_oom(exc)
                 tile //= 2
                 if tile < 128:
@@ -358,7 +358,7 @@ def _context_span_from_conditioning(conditioning) -> int:
                 break
             count += 1
         return pixel_frames_for_latent_steps(count) if count > 0 else 0
-    except Exception:
+    except Exception:  # progress context is advisory; preview targeting degrades to 0
         return 0
 
 
@@ -374,7 +374,7 @@ def _preview_target_context() -> tuple[str, int, int]:
         match = re.search(r"\((\d+)f\)", label)
         target = int(match.group(1)) if match else 0
         return node_id, segment, target
-    except Exception:
+    except Exception:  # malformed progress context renders an untitled preview, never fails
         return "", 0, 0
 
 
@@ -403,7 +403,7 @@ def _visible_preview_frames(
             ]
             if matches:
                 head = max(matches)
-        except Exception:
+        except Exception:  # keep the unshifted head when context alignment math fails
             head = 0
     head = max(0, min(int(head), max(0, total - target)))
     return images[head : head + target]
@@ -458,7 +458,7 @@ def _emit_refine_result_preview(
             pass_index=pass_index,
             pass_count=pass_count,
         )
-    except Exception as exc:
+    except Exception as exc:  # preview is cosmetic; never fail a refine pass over it
         log.debug("Refine result preview %s skipped: %s", variant, exc)
 
 
@@ -801,7 +801,7 @@ def apply_global_refine(
             pass_seeds=pass_seeds,
             timings=timings,
         )
-    except Exception as exc:
+    except Exception as exc:  # optional stage: first-pass result is the kept fallback
         log.warning("Global Refine failed; keeping first-pass result: %s", exc)
         timings["total"] = time.perf_counter() - stage_started
         # Presample Deblur degrade is superseded here; the fatal Global Refine

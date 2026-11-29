@@ -213,7 +213,7 @@ def load_reference_tensor(ref: dict) -> torch.Tensor | None:
         return None
     try:
         return _decode_image_b64(b64_str)
-    except Exception as exc:
+    except (OSError, ValueError, TypeError, KeyError) as exc:
         log.warning("Failed to decode reference image: %s", exc)
         return None
 
@@ -335,7 +335,7 @@ def _load_ref_videos(
             continue
         try:
             tensor = load_reference_video_clip(item, timeline, num_frames, start_frame=0)
-        except Exception as exc:
+        except (OSError, ValueError, RuntimeError) as exc:
             log.warning("Failed to load reference video slot %s: %s", index, exc)
             continue
         if tensor is None or tensor.numel() <= 0:
@@ -619,7 +619,7 @@ def build_director_plan(
         probe = load_timeline_segment(load_timeline, 0, 1)
         loaded_h = int(probe.shape[1])
         loaded_w = int(probe.shape[2])
-    except Exception as exc:
+    except (OSError, ValueError, RuntimeError, IndexError) as exc:
         log.warning("Could not probe source video frame: %s", exc)
         video_meta = load_timeline.get("video") or {}
         loaded_w = int(video_meta.get("width") or width)

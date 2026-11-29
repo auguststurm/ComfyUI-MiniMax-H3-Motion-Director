@@ -29,6 +29,8 @@ export function parseDirectorTimeline(raw) {
             ? parsed
             : {};
     } catch {
+        // Cosmetic probe: widget JSON is expected to parse; an empty payload
+        // only disables optional cached-input restoration.
         return {};
     }
 }
